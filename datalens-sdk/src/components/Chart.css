@@ -1,0 +1,36 @@
+.datalens-chart {
+  background: var(--datalens-background-color, #ffffff);
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  width: 100%;
+}
+
+.datalens-chart-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.datalens-chart-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--datalens-text-color, #374151);
+}
+
+.datalens-chart-type {
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--datalens-text-color, #9ca3af);
+  opacity: 0.6;
+  background: var(--datalens-primary-color, #f3f4f6);
+  background-opacity: 0.1;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.datalens-chart-container {
+  width: 100%;
+  min-height: 300px;
+}

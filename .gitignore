@@ -1,0 +1,89 @@
+# Dependencies
+node_modules/
+**/node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+out/
+**/dist/
+**/build/
+
+# Python
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+.pytest_cache/
+
+# Environment variables (SECRETS)
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.local
+**/.env.development
+**/.env.production
+!**/.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+logs/
+
+# Coverage
+coverage/
+*.lcov
+.nyc_output/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Misc
+*.zip
+*.tar.gz
+*.rar
+
+# Kiro / IDE specific
+.kiro/
+.vscode/
+
+# TypeScript
+*.tsbuildinfo
+
+# Vite
+.vite/
+
+# Local config with secrets
+**/datalens.config.json
+!**/datalens.config.example.json
+
+# Database dumps / backups
+*.dump
+*.sql.bak
+
+# Temp files
+*.tmp
+*.temp
+.cache/

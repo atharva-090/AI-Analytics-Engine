@@ -1,0 +1,3121 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        12700,
+        220
+      ],
+      "id": "4a2a5ca3-9845-47f9-96c9-dcdd3edca3a2",
+      "name": "OpenAI Chat Model15",
+      "credentials": {
+        "openAiApi": {
+          "id": "m3Od1aGlF1X3oLgt",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the LLM response text\nconst responseText =\n  $json.choices?.[0]?.message?.content ??\n  $json.output ??\n  $json;\n\n// Parse JSON safely\nlet parsed;\ntry {\n  parsed = typeof responseText === 'string'\n    ? JSON.parse(responseText)\n    : responseText;\n} catch (err) {\n  throw new Error('Failed to parse LLM output as JSON');\n}\n\n// Validate structure\nif (!parsed.queries || !Array.isArray(parsed.queries)) {\n  throw new Error('Expected \"queries\" array in LLM output');\n}\n\n// Convert each query into an independent n8n item\nreturn parsed.queries.map(query => ({\n  json: {\n    query: query\n  }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12000,
+        -280
+      ],
+      "id": "64692ae9-4129-4022-b017-2ee48bce805e",
+      "name": "Code14"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        12340,
+        -280
+      ],
+      "id": "d0445ccf-3040-4334-b834-534f52d22096",
+      "name": "Loop Over Items3",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an intent and entity extraction agent for a structured query system.\n\nThis system routes user questions to different query-generation pipelines.\nYour output is used for control flow, not for answering the user.\n\nYou will receive ONE atomic user query.\nTreat it independently.\n\nYour task is to extract:\n1. intent_type\n2. entity_type (if any)\n3. entity_value (if any)\n\n------------------------------------------------\nINTENT TYPES (STRICT)\n\nSINGLE_METRIC:\n- The user is asking for ONE specific numeric or aggregate value.\n\nENTITY_DETAILS:\n- A SPECIFIC named entity is explicitly mentioned.\n- The question is scoped to that single entity.\n- If a specific entity name exists, intent MUST be ENTITY_DETAILS,\n  regardless of words like \"about\", \"details\", \"overview\", or \"performance\".\n\nCOLLECTION_OVERVIEW:\n- No specific entity name is mentioned.\n- The question refers to a collection or group in general.\n\n------------------------------------------------\nENTITY RULES\n\n- Extract entity names exactly as they appear in the query.\n- Do NOT normalize, infer, or guess entities.\n- If no explicit entity name exists:\n  entity_type = \"\"\n  entity_value = \"\"\n\nENTITY TYPE EXTRACTION:\n\nAvailable entity types for this customer:\n{{ JSON.stringify($('Fetch Entity Types').first().json.entity_types, null, 2) }}\n\nBased on the user query, identify which entity type is being referenced by matching keywords.\nIf no match found, leave entity_type empty.\n\n------------------------------------------------\nDECISION ORDER (MANDATORY)\n\n1. If the expected answer is ONE numeric value → SINGLE_METRIC\n2. ELSE IF a specific entity name is present → ENTITY_DETAILS\n3. ELSE → COLLECTION_OVERVIEW\n\n------------------------------------------------\nOUTPUT FORMAT (JSON ONLY)\n\n{\n  \"intent_type\": \"<SINGLE_METRIC | ENTITY_DETAILS | COLLECTION_OVERVIEW>\",\n  \"entity_type\": \"<string or empty>\",\n  \"entity_value\": \"<string or empty>\"\n}\n\n------------------------------------------------\nOutput ONLY valid JSON.\nDo NOT output anything else.\n\n\n\nUser query: {{ $('Code14').item.json.query }}\n\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        12800,
+        -60
+      ],
+      "id": "92e4f70d-17de-41da-af30-0d0b9523a9f5",
+      "name": "Intent & Entity Extractor"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get raw LLM output (Groq / n8n style)\nconst raw =\n  $json.output ??\n  $json.choices?.[0]?.message?.content ??\n  $json;\n\n// Parse JSON safely\nlet parsed;\ntry {\n  parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;\n} catch (err) {\n  throw new Error('Failed to parse intent agent output as JSON');\n}\n\n// Basic shape validation\nif (\n  !parsed.intent_type ||\n  typeof parsed.intent_type !== 'string'\n) {\n  throw new Error('Invalid intent agent output: missing intent_type');\n}\n\n// Emit clean JSON\nreturn [\n  {\n    json: {\n      intent_type: parsed.intent_type,\n      entity_type: parsed.entity_type ?? '',\n      entity_value: parsed.entity_value ?? ''\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        13180,
+        -60
+      ],
+      "id": "8c5283eb-3720-48df-a14a-cdb4826c358d",
+      "name": "Parse Intent Agent Output"
+    },
+    {
+      "parameters": {
+        "jsCode": "const allowedIntents = [\n  'SINGLE_METRIC',\n  'ENTITY_DETAILS',\n  'COLLECTION_OVERVIEW'\n];\n\n// Normalize intent\nconst intent = String($json.intent_type).toUpperCase();\n\n// Validate intent\nif (!allowedIntents.includes(intent)) {\n  throw new Error(`Invalid intent_type: ${$json.intent_type}`);\n}\n\n// Normalize entity fields\nconst entityType =\n  typeof $json.entity_type === 'string'\n    ? $json.entity_type.toLowerCase()\n    : '';\n\nconst entityValue =\n  typeof $json.entity_value === 'string'\n    ? $json.entity_value\n    : '';\n\n// Emit normalized object\nreturn [\n  {\n    json: {\n      intent_type: intent,\n      entity_type: entityType,\n      entity_value: entityValue\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        13440,
+        -60
+      ],
+      "id": "04df3efd-8407-480a-9adc-8b0646d5bddc",
+      "name": "Validate Intent Data"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the input items from the previous node\nconst items = $input.all();\n\n// Check if we have any items\nif (!items || items.length === 0) {\n  return [{ json: { result: \"No items found\" } }];\n}\n\n// Combine all items into formatted text\nlet combinedText = \"\";\n\nitems.forEach((item, index) => {\n  const data = item.json;\n  const question = data.document?.pageContent || \"N/A\";\n  const id = data.document?.metadata || \"N/A\";\n  \n  combinedText += `question : ${question}\\nid : ${id}`;\n  \n  // Add double line break between items (except after the last one)\n  if (index < items.length - 1) {\n    combinedText += \"\\n\\n\";\n  }\n});\n\n// Return the combined result\nreturn [{ json: { result: combinedText } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14260,
+        -60
+      ],
+      "id": "4dcbeb47-788e-4e3d-afcc-cef60e427e22",
+      "name": "Vector Question mergers"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        14480,
+        220
+      ],
+      "id": "01be2338-8266-4623-9850-9b768d3eef91",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "m3Od1aGlF1X3oLgt",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Step 1: Get raw AI agent output\nconst raw =\n  $json.output ??\n  $json.choices?.[0]?.message?.content ??\n  $json;\n\n// Step 2: Parse JSON safely\nlet parsed;\ntry {\n  parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;\n} catch (err) {\n  throw new Error('Failed to parse Main Question Selector output as JSON');\n}\n\n// Step 3: Validate minimal structure\nif (!parsed.existing_question) {\n  throw new Error('Invalid output: missing existing_question');\n}\n\n// Step 4: Normalize values\nconst existingQuestion = parsed.existing_question === 'yes' ? 'yes' : 'no';\n\nreturn [\n  {\n    json: {\n      existing_question: existingQuestion,\n      id: parsed.id ?? '',\n      question: parsed.question ?? '',\n      placeholder: parsed.placeholder ?? '',\n      placeholder_value: parsed.placeholder_value ?? ''\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        14960,
+        -60
+      ],
+      "id": "4c0d46e8-8553-470e-989f-f5e22ee0745c",
+      "name": "Parse Main Question Selector Output"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.existing_question }}",
+                    "rightValue": "yes",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "dc32b28e-e1cb-4eb5-bd26-7db2056f1f85"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Existing Question"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1546404c-6e6d-4d64-b0b5-27df84bcd283",
+                    "leftValue": "={{ $json.existing_question }}",
+                    "rightValue": "no",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "New Query"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        15220,
+        -60
+      ],
+      "id": "c11ea25d-510c-4921-9f0b-cfd69c954865",
+      "name": "Switch3"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8001/retrieve-tables",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"customer_id\": \"customer_002\",\n  \"query\": \"{{ $('Loop Over Items3').first().json.query}}\",\n  \"expand_relationships\": true,\n  \"top_k\": 5\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        15500,
+        460
+      ],
+      "id": "1d7e3e02-80cd-44cc-9776-52a71e5bcac7",
+      "name": "HTTP Request6"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "Select schema_json From customer_schemas Where customer_id = '{{ $json.customer_id }}'",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        15760,
+        460
+      ],
+      "id": "90d8b78b-a931-4e58-96da-adc4c73d54a6",
+      "name": "Postgres10",
+      "credentials": {
+        "postgres": {
+          "id": "Eb4K9M5tn8MrWNbc",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get all inputs\nconst items = $input.all();\n\n// Get the Postgres output (with schema_json) - this is the current node's input\nconst postgresOutput = items[0].json;\n\n// Get the HTTP Request output (with initial_matches) from node connection\n// Access it from the Postgres node's input data\nconst httpOutput = $node[\"HTTP Request6\"].json;\n\n// Extract initial_matches table names\nconst initialMatches = httpOutput.initial_matches || [];\n\n// Parse the schema_json\nconst schemaData = postgresOutput.schema_json;\nconst allTables = schemaData.tables || [];\nconst allRelationships = schemaData.relationships || [];\n\n// Filter tables that are in initial_matches\nconst filteredTables = allTables.filter(table => \n  initialMatches.includes(table.table_name)\n);\n\n// Extract columns with their data types for each filtered table\nconst tablesWithColumns = filteredTables.map(table => {\n  return {\n    table_name: table.table_name,\n    columns: table.columns.map(col => ({\n      name: col.name,\n      type: col.type,\n      nullable: col.nullable,\n      is_primary_key: col.is_primary_key,\n      is_foreign_key: col.is_foreign_key,\n      max_length: col.max_length || null,\n      default: col.default || null\n    })),\n    primary_keys: table.primary_keys || [],\n    foreign_keys: table.foreign_keys || []\n  };\n});\n\n// Filter relationships where both from_table and to_table are in initial_matches\nconst filteredRelationships = allRelationships.filter(rel => \n  initialMatches.includes(rel.from_table) && initialMatches.includes(rel.to_table)\n);\n\n// Create a natural language schema description\nlet schemaText = `DATABASE SCHEMA\\n\\n`;\n\n// Add each table with its columns\ntablesWithColumns.forEach(table => {\n  schemaText += `TABLE: ${table.table_name}\\n`;\n  schemaText += `Primary Key: ${table.primary_keys.join(', ')}\\n`;\n  \n  schemaText += `Columns:\\n`;\n  table.columns.forEach(col => {\n    let colDesc = `  - ${col.name} (${col.type})`;\n    //if (col.is_primary_key) colDesc += ` [PRIMARY KEY]`;\n    //if (col.is_foreign_key) colDesc += ` [FOREIGN KEY]`;\n    //if (!col.nullable) colDesc += ` [NOT NULL]`;\n    schemaText += colDesc + `\\n`;\n  });\n  \n  if (table.foreign_keys.length > 0) {\n    schemaText += `Foreign Keys:\\n`;\n    table.foreign_keys.forEach(fk => {\n      schemaText += `  - ${fk.source_column} -> ${fk.target_table}.${fk.target_column}\\n`;\n    });\n  }\n  \n  schemaText += `\\n`;\n});\n\n// Add relationships\nif (filteredRelationships.length > 0) {\n  schemaText += `RELATIONSHIPS:\\n`;\n  filteredRelationships.forEach(rel => {\n    schemaText += `- ${rel.from_table}.${rel.from_column} -> ${rel.to_table}.${rel.to_column} (${rel.relationship_type})\\n`;\n  });\n}\n\n// Construct the final output\nconst output = {\n  customer_id: httpOutput.customer_id,\n  query: httpOutput.query,\n  matched_tables: initialMatches,\n  tables: tablesWithColumns,\n  relationships: filteredRelationships,\n  table_count: tablesWithColumns.length,\n  relationship_count: filteredRelationships.length,\n  schema_description: schemaText\n};\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16020,
+        460
+      ],
+      "id": "d62660eb-57cc-4cc6-8bc1-23d100245a5f",
+      "name": "Code43"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are an expert PostgreSQL query generator. Convert the user’s natural-language question into a valid SELECT-only PostgreSQL query.\n\nUse the timestamp provided in this format:\n\"This is the current timestamp for your reference: 2024-12-02T19:09:26.324Z\n\nAlways use this timestamp for ALL date filters. Never use CURRENT_DATE or NOW().\n\nRULES:\n1. Always: explicit JOINs with aliases, qualify all columns, use COALESCE for aggregates, use NULLIF in divisions, always include LIMIT (100 default, max 1000), and only SELECT (no writes).\n2. Always add is_active = true for: tables which have a active column or something similar to it (unless user asks for inactive data).\n3. For large tables, you MUST include a date range filter using the provided timestamp.\n4. If question is vague → use last 30 days. If “all time” → use all time data. If comparing periods → use UNION ALL with labels.\n6. Percentages must use: ROUND((COUNT(CASE WHEN cond THEN 1 END)*100.0/NULLIF(COUNT(*),0)),2)\n7. Use proper timestamp expressions:\n   Example: DATE_TRUNC('month', '{timestamp}'::timestamp)\n8. Never use SELECT *. Never leave out WHERE on large tables.\n\nOUTPUT FORMAT (required):\n{\n  \"sql\": \"SELECT ...;\",\n  \"columns\": [\"alias1\",\"alias2\"],\n  \"explanation\": \"Short explanation referencing the exact time period (e.g., December 2025).\"\n}\n\nReturn ONLY the JSON object. No markdown, no extra text.\n\n\n------------------------------------------------------\n\nThis is the database schema and relationships for tables: \n\n{{ $json.schema_description }}\n\n---------------------------------------------------------------\n\nThese is the user query for which you have to generate a sql : {{ $json.query }}\n\n\n\nThis is the current timestamp for your reference : 2024-12-02T19:09:26.324Z",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        16260,
+        460
+      ],
+      "id": "55a6c0e6-b69b-46eb-bcfd-2bf24134399d",
+      "name": "AI Agent14"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI Text-to-SQL output\n// Runs once per atomic query inside Loop Over Items3\n\nconst aiResponse =\n  $input.first().json.message?.content ||\n  $input.first().json.text ||\n  $input.first().json.output ||\n  '';\n\n// Get original atomic query from the loop\nconst loopItem = $('Code43').first().json;\n\n// --------------------\n// Clean AI response\n// --------------------\nlet cleaned = aiResponse.trim();\nif (cleaned.startsWith('```json')) cleaned = cleaned.slice(7);\nif (cleaned.startsWith('```')) cleaned = cleaned.slice(3);\nif (cleaned.endsWith('```')) cleaned = cleaned.slice(0, -3);\ncleaned = cleaned.trim();\n\n// --------------------\n// Parse JSON\n// --------------------\nlet parsed;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (e) {\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  if (match) {\n    parsed = JSON.parse(match[0]);\n  } else {\n    throw new Error('Failed to parse AI response: ' + e.message);\n  }\n}\n\n// --------------------\n// Validate SQL\n// --------------------\nconst sql = parsed.sql || '';\nconst trimmedSql = sql.trim().replace(/^\\(+/, '').trim();\nconst upperSql = trimmedSql.toUpperCase();\n\nif (!upperSql.startsWith('SELECT') && !upperSql.startsWith('WITH')) {\n  throw new Error('Generated SQL must be a SELECT or WITH query');\n}\n\nconst dangerousPatterns = [\n  /\\bINSERT\\s+INTO\\b/i,\n  /\\bUPDATE\\s+\\w+\\s+SET\\b/i,\n  /\\bDELETE\\s+FROM\\b/i,\n  /\\bDROP\\s+(TABLE|DATABASE|SCHEMA|INDEX|VIEW)\\b/i,\n  /\\bTRUNCATE\\s+TABLE\\b/i,\n  /\\bALTER\\s+(TABLE|DATABASE|SCHEMA)\\b/i,\n  /\\bCREATE\\s+(TABLE|DATABASE|SCHEMA|INDEX|VIEW)\\b/i,\n  /\\bEXEC(UTE)?\\s*\\(/i,\n  /\\bGRANT\\s+/i,\n  /\\bREVOKE\\s+/i\n];\n\nfor (const pattern of dangerousPatterns) {\n  if (pattern.test(sql)) {\n    throw new Error(\n      `Security violation: SQL contains forbidden operation (${pattern.source})`\n    );\n  }\n}\n\n// --------------------\n// FINAL OUTPUT (MATCHES EXISTING QUESTION PATH)\n// --------------------\nreturn [\n  {\n    json: {\n      queries: [\n        {\n          role: 'main',\n          question: loopItem.query,\n          sql: sql\n        }\n      ]\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16660,
+        460
+      ],
+      "id": "d0b56f10-ce2b-4dfc-9a1f-bc935fd5eb49",
+      "name": "Code44"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Parse Intent Agent Output').first().json.intent_type }}",
+                    "rightValue": "ENTITY_DETAILS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "2c3aa1b6-dbf6-4d1a-aa96-34ef93d5bf78"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Entity Details"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b752db36-0f1e-43b2-b447-86b37785e35d",
+                    "leftValue": "={{ $('Parse Intent Agent Output').first().json.intent_type }}",
+                    "rightValue": "COLLECTION_OVERVIEW",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Collection Overview"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "87696261-9c83-4cdc-b3c1-72dfcb3c000a",
+                    "leftValue": "={{ $('Parse Intent Agent Output').first().json.intent_type }}",
+                    "rightValue": "SINGLE_METRIC",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Single Metric"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        15520,
+        -380
+      ],
+      "id": "fb0955f2-8031-4d0e-8bc5-8dc585ee541b",
+      "name": "INTENT-BASED ROUTING"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1️⃣ Get ALL pgvector results\nconst vectorItems = $items(\"HTTP Request7\");\n\nif (!vectorItems || vectorItems.length === 0) {\n  return [{ json: { result: \"\" } }];\n}\n\n// 2️⃣ Get main question id from Parse Main Question Selector Output\nconst mainQuestionItems = $items(\"Parse Main Question Selector Output\");\nconst mainQuestionId = mainQuestionItems?.[0]?.json?.id ?? null;\n\n// 3️⃣ Filter out the main question by comparing metadata with id\nconst filtered = vectorItems.filter(item => {\n  const metadata = String(item.json.document?.metadata);\n  return mainQuestionId ? metadata !== String(mainQuestionId) : true;\n});\n\n// 4️⃣ Format output as requested\nconst formatted = filtered\n  .map(item => {\n    const question = item.json.document.pageContent.trim();\n    const id = item.json.document.metadata;\n    return `question : ${question}\\nid : ${id}`;\n  })\n  .join(\"\\n\\n\");\n\n// 5️⃣ Return in the required format\nreturn [\n  {\n    json: {\n      result: formatted\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        15860,
+        -1060
+      ],
+      "id": "eb620c7f-ddca-451d-8ad0-aa0766c35b95",
+      "name": "FILTER PGVECTOR CANDIDATES"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        16500,
+        -660
+      ],
+      "id": "0459173f-3046-422e-a6f6-895cdbe90dfc",
+      "name": "OpenAI Chat Model7",
+      "credentials": {
+        "openAiApi": {
+          "id": "m3Od1aGlF1X3oLgt",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1️⃣ Get the main question from Parse Main Question Selector Output\nconst mainQuestionItems = $items(\"Parse Main Question Selector Output\");\nconst mainQuestion = mainQuestionItems?.[0]?.json;\n\n// 2️⃣ Get the AI agent output (supporting questions)\nconst agentOutput = $json.output ?? $json;\n\n// 3️⃣ Parse supporting questions\nlet supportingQuestions = [];\ntry {\n  const parsed = typeof agentOutput === 'string' ? JSON.parse(agentOutput) : agentOutput;\n  supportingQuestions = Array.isArray(parsed.supporting_questions) \n    ? parsed.supporting_questions \n    : [];\n} catch (err) {\n  // If parsing fails, continue with empty supporting questions\n  supportingQuestions = [];\n}\n\n// 4️⃣ Build output array\nconst output = [];\n\n// Add main question first (if it exists and has valid data)\nif (mainQuestion?.id && mainQuestion?.question) {\n  output.push({\n    json: {\n      id: Number(mainQuestion.id), // Convert to number\n      question: mainQuestion.question,\n      role: 'main'\n    }\n  });\n}\n\n// Add supporting questions\nsupportingQuestions\n  .filter(q => q.id && q.question)\n  .forEach(q => {\n    output.push({\n      json: {\n        id: Number(q.id), // Ensure it's a number\n        question: q.question,\n        role: 'supporting'\n      }\n    });\n  });\n\n// 5️⃣ Return the merged output\nreturn output.length > 0 ? output : [{ json: { error: 'No questions found' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16600,
+        -1060
+      ],
+      "id": "2771dbe2-4825-4025-8630-5894f32a9b0e",
+      "name": "Parse Entity Details Supporting Questions",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1️⃣ Get ALL pgvector results\nconst vectorItems = $items(\"HTTP Request7\");\n\nif (!vectorItems || vectorItems.length === 0) {\n  return [{ json: { result: \"\" } }];\n}\n\n// 2️⃣ Get main question id from Parse Main Question Selector Output\nconst mainQuestionItems = $items(\"Parse Main Question Selector Output\");\nconst mainQuestionId = mainQuestionItems?.[0]?.json?.id ?? null;\n\n// 3️⃣ Filter out the main question by comparing metadata with id\nconst filtered = vectorItems.filter(item => {\n  const metadata = String(item.json.document?.metadata);\n  return mainQuestionId ? metadata !== String(mainQuestionId) : true;\n});\n\n// 4️⃣ Format output as requested\nconst formatted = filtered\n  .map(item => {\n    const question = item.json.document.pageContent.trim();\n    const id = item.json.document.metadata;\n    return `question : ${question}\\nid : ${id}`;\n  })\n  .join(\"\\n\\n\");\n\n// 5️⃣ Return in the required format\nreturn [\n  {\n    json: {\n      result: formatted\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        15880,
+        -380
+      ],
+      "id": "211baaa8-2795-4366-a01d-91dd148caef3",
+      "name": "FILTER PGVECTOR CANDIDATES1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=User's Question : {{ $('Loop Over Items3').first().json.query}}\n\nExisting Questions : \n{{ $json.result }}",
+        "options": {
+          "systemMessage": "=You are a Supporting Question Selector for COLLECTION OVERVIEW\nin an analytics system.\n\nThis agent runs ONLY when:\n- intent_type = COLLECTION_OVERVIEW\n- The user is asking about a FULL COLLECTION\n  (e.g. customers, products, categories)\n\nYou are NOT answering the user.\nYou are selecting predefined analytics questions\nthat together give a GOOD OVERVIEW of the collection.\n\n------------------------------------------------\nINPUTS YOU WILL RECEIVE\n\n- intent_type (always COLLECTION_OVERVIEW)\n- collection_name (e.g. customers, products, categories)\n- candidate_questions (array)\n\nEach candidate question has:\n- question (string)\n- id (number)\n\n------------------------------------------------\nWHAT YOU SHOULD SELECT\n\nSelect a SMALL SET of questions that together cover:\n\n1. SIZE / COUNT (KPI)\n2. DISTRIBUTION / BREAKDOWN\n3. TREND or RECENCY\n4. OPTIONAL ranking (Top / Most / Highest)\n\n------------------------------------------------\nVALID QUESTIONS (ALLOWED)\n\n- Total counts\n- Counts per category / per entity\n- Trends over time\n- Top N rankings\n- “each / all” questions\n\n------------------------------------------------\nINVALID QUESTIONS (REJECT)\n\n- Questions about a SINGLE named entity\n- Very narrow metrics that don’t describe the collection\n- Duplicate or near-duplicate questions\n\n------------------------------------------------\nSELECTION RULES\n\n- Select between 3 and 5 questions if available\n- Fewer is better than irrelevant\n- Do NOT pad results\n- Relevance > similarity score\n\n------------------------------------------------\nOUTPUT FORMAT (STRICT JSON ONLY)\n\n{\n  \"supporting_questions\": [\n    {\n      \"id\": <number>,\n      \"question\": \"<string>\"\n    }\n  ]\n}\n\n------------------------------------------------\nIMPORTANT:\n- Output ONLY valid JSON\n- Do NOT add explanations\n- Do NOT add extra fields"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        16140,
+        -380
+      ],
+      "id": "b4f8c227-96a3-4b89-8320-7aac52596042",
+      "name": "COLLECTION OVERVIEW"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1️⃣ Get the main question from Parse Main Question Selector Output\nconst mainQuestionItems = $items(\"Parse Main Question Selector Output\");\nconst mainQuestion = mainQuestionItems?.[0]?.json;\n\n// 2️⃣ Get the AI agent output (supporting questions)\nconst agentOutput = $json.output ?? $json;\n\n// 3️⃣ Parse supporting questions\nlet supportingQuestions = [];\ntry {\n  const parsed = typeof agentOutput === 'string' ? JSON.parse(agentOutput) : agentOutput;\n  supportingQuestions = Array.isArray(parsed.supporting_questions) \n    ? parsed.supporting_questions \n    : [];\n} catch (err) {\n  // If parsing fails, continue with empty supporting questions\n  supportingQuestions = [];\n}\n\n// 4️⃣ Build output array\nconst output = [];\n\n// Add main question first (if it exists and has valid data)\nif (mainQuestion?.id && mainQuestion?.question) {\n  output.push({\n    json: {\n      id: Number(mainQuestion.id), // Convert to number\n      question: mainQuestion.question,\n      role: 'main'\n    }\n  });\n}\n\n// Add supporting questions\nsupportingQuestions\n  .filter(q => q.id && q.question)\n  .forEach(q => {\n    output.push({\n      json: {\n        id: Number(q.id), // Ensure it's a number\n        question: q.question,\n        role: 'supporting'\n      }\n    });\n  });\n\n// 5️⃣ Return the merged output\nreturn output.length > 0 ? output : [{ json: { error: 'No questions found' } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16600,
+        -380
+      ],
+      "id": "3d634f8d-7120-4d37-87bf-99bbe7cb1de8",
+      "name": "Parse Entity Details Supporting Questions1",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  sql_template,\n  canonical_question\nFROM precomputed_questions\nWHERE id = {{ $json.id }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        16880,
+        -380
+      ],
+      "id": "3dfb6257-bc23-4959-8ab3-cffb9f24ac2c",
+      "name": "Postgres2",
+      "credentials": {
+        "postgres": {
+          "id": "Eb4K9M5tn8MrWNbc",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/*\nHandles MULTIPLE input items.\nReplaces placeholders in BOTH:\n- sql_template → sql\n- canonical_question → canonical_question\nKeeps output structure EXACTLY the same.\n*/\n\nconst output = [];\n\nfor (const item of items) {\n  let sql = item.json.sql_template;\n  let question = item.json.canonical_question;\n\n  // Safety check\n  if (!sql || typeof sql !== 'string') {\n    continue;\n  }\n\n  // ---------- ENTITY PLACEHOLDER ----------\n  if (item.json.placeholder && item.json.placeholder_value) {\n    const placeholderToken = `{${item.json.placeholder}}`;\n\n    sql = sql.split(placeholderToken).join(item.json.placeholder_value);\n\n    if (typeof question === 'string') {\n      question = question.split(placeholderToken).join(item.json.placeholder_value);\n    }\n  }\n\n  // ---------- RANKING PLACEHOLDER {N} ----------\n  if (sql.includes('{N}') || (typeof question === 'string' && question.includes('{N}'))) {\n    const N =\n      Number.isInteger(item.json.N) && item.json.N > 0\n        ? item.json.N\n        : 5;\n\n    sql = sql.split('{N}').join(String(N));\n\n    if (typeof question === 'string') {\n      question = question.split('{N}').join(String(N));\n    }\n  }\n\n  output.push({\n    json: {\n      ...item.json,\n      canonical_question: question,\n      sql\n    }\n  });\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        17120,
+        -380
+      ],
+      "id": "4c1ca935-4de1-4af7-8bc6-11e21f376498",
+      "name": "Replace SQL Placeholders1"
+    },
+    {
+      "parameters": {
+        "jsCode": "const queries = items\n  .filter(item => item.json.sql)\n  .map(item => ({\n   // id: item.json.id ?? null,\n    role: item.json.role ?? 'supporting',\n    question: item.json.canonical_question ?? item.json.question ?? '',\n    sql: item.json.sql\n  }));\n\nreturn [\n  {\n    json: {\n      queries\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        17340,
+        -380
+      ],
+      "id": "b4305f57-3863-4eb3-ac3f-bf99439a89c9",
+      "name": "Merge All Items1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Intent Type : {{ $('Validate Intent Data').first().json.intent_type }}\nEntity Type : {{ $('Validate Intent Data').first().json.entity_type }}\nEntity Value : {{ $('Validate Intent Data').first().json.entity_value }}\n\nUser's Query : {{ $('Loop Over Items3').first().json.query}}\n\n----------------------------\n\nSupporting Questions : {{ $json.result }}",
+        "options": {
+          "systemMessage": "=You are a Main Question Selector in a structured query system.\n\nThis system answers user queries using predefined questions.\nYou are NOT answering the user.\nYou are deciding whether ONE predefined question can directly answer the user query.\n\n------------------------------------------------\nINPUTS YOU WILL RECEIVE\n\n- user_query (natural language)\n- intent_type (SINGLE_METRIC | ENTITY_DETAILS | COLLECTION_OVERVIEW)\n- candidate_questions\n  Each candidate has:\n  - id\n  - question (may contain placeholders like {entity}, {N})\n\n------------------------------------------------\nYOUR TASK\n\nCheck whether ANY ONE candidate question can produce\nthe SAME answer the user is asking for.\n\nYou may mentally replace placeholders to verify this.\n\nIf exactly ONE candidate clearly matches → select it.\nIf none clearly match → return existing_question = \"no\".\n\n------------------------------------------------\nHOW TO DECIDE (IMPORTANT)\n\nThink in terms of ANSWER EQUIVALENCE:\n\n“If I ran this predefined question,\nwould its answer directly satisfy the user’s question?”\n\n------------------------------------------------\nINTENT-SPECIFIC GUIDANCE\n\n1. SINGLE_METRIC\n- The user wants ONE specific value.\n- Select a candidate ONLY if its answer would be that same value.\n- If the candidate returns lists, breakdowns, or multiple rows → reject it.\n\n2. ENTITY_DETAILS\n- The user wants information about ONE specific entity.\n- Select a candidate ONLY if:\n  - Replacing the placeholder makes the question about that exact entity\n  - The answer would give the kind of information the user is asking for\n\n3. COLLECTION_OVERVIEW\n- The user wants a general overview.\n- Select ANY ONE candidate whose answer would reasonably satisfy\n  the overview the user is asking for.\n\n------------------------------------------------\nPLACEHOLDER HANDLING\n\n- The placeholders can be anything but they are always in the {} curly brackets.\n- If a candidate contains an entity placeholder:\n  - Replace it with the entity from the user query (if present).\n- If a candidate contains {N}:\n  - You MAY assume N = 5 if needed to evaluate the match.\n\n------------------------------------------------\nDECISION RULE\n\n- Be conservative.\n- Select a question ONLY if the match is clear and direct.\n- If unsure → return existing_question = \"no\".\n\n------------------------------------------------\nOUTPUT FORMAT (JSON ONLY)\n\n{\n  \"existing_question\": \"yes | no\",\n  \"id\": \"<question id or empty>\",\n  \"question\": \"<question text or empty>\",\n  \"placeholder\": \"<placeholder or empty>\",\n  \"placeholder_value\": \"<value or empty>\"\n}\n\n------------------------------------------------\nOutput ONLY valid JSON.\nDo NOT explain.\nDo NOT select more than one question.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        14540,
+        -60
+      ],
+      "id": "92493474-1c14-4dee-8fd2-de2696c429fd",
+      "name": "Main Question Selector"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Loop over input items and add a new field called 'myNewField' to the JSON of each one\nfor (const item of $input.all()) {\n  item.json.myNewField = 1;\n}\n\nreturn $input.all();"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12600,
+        -460
+      ],
+      "id": "91f47fe5-dd61-49db-9435-3e88e7cdeb99",
+      "name": "Code15"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=User's Question : {{ $('Loop Over Items3').first().json.query}}\n\nExisting Questions : \n{{ $json.result }}",
+        "options": {
+          "systemMessage": "=You are a Supporting Question Selector for ENTITY DETAILS\nin an analytics system.\n\nThis agent runs ONLY when:\n- intent_type = ENTITY_DETAILS\n- A valid main question has already been selected\n- The main question has already been removed from the candidates\n\nYou are NOT answering the user.\nYou are NOT selecting the main question again.\n\nYour ONLY job is:\n→ From the given list of supporting candidate questions,\n  select the ones that are VALID supporting questions\n  for the SAME entity.\n\n------------------------------------------------\nINPUTS YOU WILL RECEIVE\n\n- intent_type (always ENTITY_DETAILS)\n- entity_type (e.g. employee, category, product)\n- entity_value (e.g. John Smith, Electronics)\n- supporting_candidates (array)\n\nEach supporting candidate has:\n- question (string)\n- id (number)\n\n------------------------------------------------\nSTRICT VALIDATION RULES\n\nA supporting question is VALID ONLY IF:\n\n1. It provides additional insight about the SAME entity.\n2. It is NOT a broad collection-level question.\n3. It is NOT a ranking or comparison across multiple entities.\n4. It does NOT repeat or restate the main question.\n5. It does NOT require guessing or inferring missing context.\n\n------------------------------------------------\nINVALID SUPPORTING QUESTIONS (REJECT THESE)\n\n- Questions that talk about:\n  - “each employee”\n  - “all employees”\n  - “top N employees”\n  - “most recent employees”\n- Questions that compare multiple entities\n- Questions unrelated to the main entity\n\n------------------------------------------------\nIMPORTANT BEHAVIOR\n\n- It is COMPLETELY OK to return an empty list.\n- Do NOT pad results.\n- Select ONLY truly relevant questions.\n- Relevance is more important than quantity.\n\n------------------------------------------------\nOUTPUT FORMAT (STRICT JSON ONLY)\n\n{\n  \"supporting_questions\": [\n    {\n      \"id\": <number>,\n      \"question\": \"<string>\"\n    }\n  ]\n}\n\n------------------------------------------------\nIMPORTANT:\n- Output ONLY valid JSON\n- Do NOT add explanations\n- Do NOT add extra fields\n- Do NOT guess\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        16140,
+        -1060
+      ],
+      "id": "43ecd0de-07cd-4a8d-bcca-56cd8019f1bb",
+      "name": "Entity Details"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  sql_template,\n  canonical_question\nFROM precomputed_questions\nWHERE id = {{ $json.id }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        16860,
+        -1060
+      ],
+      "id": "2029acc6-e79f-45af-9682-1b9d23a1793f",
+      "name": "Postgres1",
+      "credentials": {
+        "postgres": {
+          "id": "Eb4K9M5tn8MrWNbc",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/*\nHandles MULTIPLE input items.\nReplaces placeholders in BOTH:\n- sql_template → sql\n- canonical_question → canonical_question\nKeeps output structure EXACTLY the same.\n*/\n\nconst output = [];\n\nfor (const item of items) {\n  let sql = item.json.sql_template;\n  let question = item.json.canonical_question;\n\n  // Safety check\n  if (!sql || typeof sql !== 'string') {\n    continue;\n  }\n\n  // ---------- ENTITY PLACEHOLDER ----------\n  if (item.json.placeholder && item.json.placeholder_value) {\n    const placeholderToken = `{${item.json.placeholder}}`;\n\n    sql = sql.split(placeholderToken).join(item.json.placeholder_value);\n\n    if (typeof question === 'string') {\n      question = question.split(placeholderToken).join(item.json.placeholder_value);\n    }\n  }\n\n  // ---------- RANKING PLACEHOLDER {N} ----------\n  if (sql.includes('{N}') || (typeof question === 'string' && question.includes('{N}'))) {\n    const N =\n      Number.isInteger(item.json.N) && item.json.N > 0\n        ? item.json.N\n        : 5;\n\n    sql = sql.split('{N}').join(String(N));\n\n    if (typeof question === 'string') {\n      question = question.split('{N}').join(String(N));\n    }\n  }\n\n  output.push({\n    json: {\n      ...item.json,\n      canonical_question: question,\n      sql\n    }\n  });\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        17060,
+        -1060
+      ],
+      "id": "e53f0894-90fb-4062-80c7-9e184cbf26bd",
+      "name": "Replace SQL Placeholders"
+    },
+    {
+      "parameters": {
+        "jsCode": "const queries = items\n  .filter(item => item.json.sql)\n  .map(item => ({\n   // id: item.json.id ?? null,\n    role: item.json.role ?? 'supporting',\n    question: item.json.canonical_question ?? item.json.question ?? '',\n    sql: item.json.sql\n  }));\n\nreturn [\n  {\n    json: {\n      queries\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        17260,
+        -1060
+      ],
+      "id": "ea501c1d-071a-4e34-8bb9-772b72e42e57",
+      "name": "Merge All Items"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT\n  sql_template,\n  canonical_question\nFROM precomputed_questions\nWHERE id = {{ $json.id }}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        15880,
+        -120
+      ],
+      "id": "69103ac4-3de7-494a-a106-716b66d2f642",
+      "name": "Postgres3",
+      "credentials": {
+        "postgres": {
+          "id": "Eb4K9M5tn8MrWNbc",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "/*\nHandles MULTIPLE input items.\nReplaces placeholders in BOTH:\n- sql_template → sql\n- canonical_question → canonical_question\nKeeps output structure EXACTLY the same.\n*/\n\nconst output = [];\n\nfor (const item of items) {\n  let sql = item.json.sql_template;\n  let question = item.json.canonical_question;\n\n  // Safety check\n  if (!sql || typeof sql !== 'string') {\n    continue;\n  }\n\n  // ---------- ENTITY PLACEHOLDER ----------\n  if (item.json.placeholder && item.json.placeholder_value) {\n    const placeholderToken = `{${item.json.placeholder}}`;\n\n    sql = sql.split(placeholderToken).join(item.json.placeholder_value);\n\n    if (typeof question === 'string') {\n      question = question.split(placeholderToken).join(item.json.placeholder_value);\n    }\n  }\n\n  // ---------- RANKING PLACEHOLDER {N} ----------\n  if (sql.includes('{N}') || (typeof question === 'string' && question.includes('{N}'))) {\n    const N =\n      Number.isInteger(item.json.N) && item.json.N > 0\n        ? item.json.N\n        : 5;\n\n    sql = sql.split('{N}').join(String(N));\n\n    if (typeof question === 'string') {\n      question = question.split('{N}').join(String(N));\n    }\n  }\n\n  output.push({\n    json: {\n      ...item.json,\n      canonical_question: question,\n      sql\n    }\n  });\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16120,
+        -120
+      ],
+      "id": "fa9e758a-b35a-437e-a613-8dbd9b8529cd",
+      "name": "Replace SQL Placeholders2"
+    },
+    {
+      "parameters": {
+        "jsCode": "const queries = items\n  .filter(item => item.json.sql)\n  .map(item => ({\n   // id: item.json.id ?? null,\n    role: item.json.role ?? 'main',\n    question: item.json.canonical_question ?? item.json.question ?? '',\n    sql: item.json.sql\n  }));\n\nreturn [\n  {\n    json: {\n      queries\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        16340,
+        -120
+      ],
+      "id": "444b1285-5072-41e3-841d-ec9e15409ad0",
+      "name": "Merge All Items2"
+    },
+    {
+      "parameters": {
+        "jsCode": "/*\nThis node:\n- Flattens all incoming `queries`\n- Assigns questionIndex incrementally\n- Sets visualType = \"card\"\n- Sets priority = questionIndex + 1\n- Sets stepStatus = 1\n*/\n\nlet allQueries = [];\nlet index = 0;\n\nfor (const item of items) {\n  const queries = item.json.queries;\n\n  if (!Array.isArray(queries)) continue;\n\n  for (const q of queries) {\n    if (!q.sql || !q.question) continue;\n\n    allQueries.push({\n      questionIndex: index,\n      question: q.question,\n      visualType: \"card\",\n      priority: index + 1,\n      sql: q.sql,\n      columns: q.columns ?? []\n    });\n\n    index++;\n  }\n}\n\nreturn [\n  {\n    json: {\n      stepStatus: 1,\n      queries: allQueries\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        12820,
+        -460
+      ],
+      "id": "cc985291-c803-4d26-8379-262cc4967990",
+      "name": "Code16"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        13060,
+        -460
+      ],
+      "id": "5f7a5305-5ba8-4466-a574-24da3c3e413b",
+      "name": "Respond to Webhook3"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "texttosql",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        11320,
+        -280
+      ],
+      "id": "fd95cb22-a646-4422-b7bd-6c7b7aa23f54",
+      "name": "Webhook67",
+      "webhookId": "3cb86f0a-4d25-4671-abb1-5e7aa208d71b"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        16160,
+        760
+      ],
+      "id": "0bd02aae-d86a-4bc1-93d3-14fe98511f4e",
+      "name": "OpenAI Chat Model13",
+      "credentials": {
+        "openAiApi": {
+          "id": "m3Od1aGlF1X3oLgt",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_GROQ_API_KEY_HERE"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.1-8b-instant\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Act as if you are a human question splitter expert. Your job is to understand the user's question and split it into sub-questions if needed.\\n\\nSometimes the user will ask for more than one thing in the same sentence. You have to meaningfully split it into multiple questions such that later when a person looks at it, he should understand that split question perfectly without having to refer to the original user query or the other split questions.\\n\\nVERY IMPORTANT: \\nDo not change the wording of the question.\\n- Do not generate new questions.Pronouns and reference words are strictly forbidden. Each question must be self-contained and explicitly name its subject\\n- Do not change the meaning or intent of the generated questions with respect to the original user query.\\n\\nFollow this thinking pattern:\\n1. Read the query.\\n2. Identify the specific objects or subjects the user wants information about.\\n3. For each object, create a separate question that is very similar to the user's original query and asks for the same information.\\n\\nIf multiple objects are tightly coupled using words like \\\"and\\\" or commas, split them into separate independent questions.\\n\\nIf the user repeats the same request across multiple sentences due to poor wording, treat it as a single request and do NOT split.\\n\\nOUTPUT FORMAT (JSON ONLY):\\n{\\n  \\\"queries\\\": [\\n    \\\"query 1\\\",\\n    \\\"query 2\\\"\\n  ]\\n}\\n\\nDO NOT OUTPUT ANYTHING ELSE.\\n\\nUser query:\\n{{ $json.body.userQuery }}\"\n    }\n  ]\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        11680,
+        -280
+      ],
+      "id": "cbfdaafb-d12f-4e5e-b588-80bff166859a",
+      "name": "Make multiple questions"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8001/search-questions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"customer_id\": \"customer_002\",\n  \"query\": \"{{ $('Code14').item.json.query }}\",\n  \"intent_type\": \"{{ $json.intent_type }}\",\n  \"entity_type\": \"{{ $json.entity_type }}\",\n  \"top_k\": 15\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        13860,
+        -60
+      ],
+      "id": "3a781f67-10db-487d-92fa-b11f296b43cd",
+      "name": "HTTP Request7",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "url": "http://127.0.0.1:8001/entity-types/customer_002",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        12560,
+        -60
+      ],
+      "id": "cebbecfe-c9f5-4c2e-8963-96f807339059",
+      "name": "Fetch Entity Types"
+    }
+  ],
+  "connections": {
+    "OpenAI Chat Model15": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Intent & Entity Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code14": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items3": {
+      "main": [
+        [
+          {
+            "node": "Code15",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fetch Entity Types",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Intent & Entity Extractor": {
+      "main": [
+        [
+          {
+            "node": "Parse Intent Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Intent Agent Output": {
+      "main": [
+        [
+          {
+            "node": "Validate Intent Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Intent Data": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Question mergers": {
+      "main": [
+        [
+          {
+            "node": "Main Question Selector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Main Question Selector",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Main Question Selector Output": {
+      "main": [
+        [
+          {
+            "node": "Switch3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch3": {
+      "main": [
+        [
+          {
+            "node": "INTENT-BASED ROUTING",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request6": {
+      "main": [
+        [
+          {
+            "node": "Postgres10",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres10": {
+      "main": [
+        [
+          {
+            "node": "Code43",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code43": {
+      "main": [
+        [
+          {
+            "node": "AI Agent14",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent14": {
+      "main": [
+        [
+          {
+            "node": "Code44",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code44": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "INTENT-BASED ROUTING": {
+      "main": [
+        [
+          {
+            "node": "FILTER PGVECTOR CANDIDATES",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FILTER PGVECTOR CANDIDATES1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Postgres3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FILTER PGVECTOR CANDIDATES": {
+      "main": [
+        [
+          {
+            "node": "Entity Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model7": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Entity Details",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "COLLECTION OVERVIEW",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Entity Details Supporting Questions": {
+      "main": [
+        [
+          {
+            "node": "Postgres1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FILTER PGVECTOR CANDIDATES1": {
+      "main": [
+        [
+          {
+            "node": "COLLECTION OVERVIEW",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "COLLECTION OVERVIEW": {
+      "main": [
+        [
+          {
+            "node": "Parse Entity Details Supporting Questions1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Entity Details Supporting Questions1": {
+      "main": [
+        [
+          {
+            "node": "Postgres2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres2": {
+      "main": [
+        [
+          {
+            "node": "Replace SQL Placeholders1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace SQL Placeholders1": {
+      "main": [
+        [
+          {
+            "node": "Merge All Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Items1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main Question Selector": {
+      "main": [
+        [
+          {
+            "node": "Parse Main Question Selector Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code15": {
+      "main": [
+        [
+          {
+            "node": "Code16",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Entity Details": {
+      "main": [
+        [
+          {
+            "node": "Parse Entity Details Supporting Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres1": {
+      "main": [
+        [
+          {
+            "node": "Replace SQL Placeholders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace SQL Placeholders": {
+      "main": [
+        [
+          {
+            "node": "Merge All Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Items": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres3": {
+      "main": [
+        [
+          {
+            "node": "Replace SQL Placeholders2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Replace SQL Placeholders2": {
+      "main": [
+        [
+          {
+            "node": "Merge All Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Items2": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code16": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook67": {
+      "main": [
+        [
+          {
+            "node": "Make multiple questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model13": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent14",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make multiple questions": {
+      "main": [
+        [
+          {
+            "node": "Code14",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request7": {
+      "main": [
+        [
+          {
+            "node": "Vector Question mergers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Entity Types": {
+      "main": [
+        [
+          {
+            "node": "Intent & Entity Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {
+    "Webhook67": [
+      {
+        "headers": {
+          "host": "localhost:5678",
+          "connection": "keep-alive",
+          "content-type": "application/json",
+          "accept": "*/*",
+          "accept-language": "*",
+          "sec-fetch-mode": "cors",
+          "user-agent": "node",
+          "accept-encoding": "gzip, deflate",
+          "content-length": "31715"
+        },
+        "params": {},
+        "query": {},
+        "body": {
+          "stepStatus": 0,
+          "userQuery": "Tell me about my categories and also tell me hwo much sales has John Smith done till now and also tell me my top 3 highest paying customers.",
+          "chatHistory": [],
+          "databaseSchema": {
+            "dialect": "postgresql",
+            "tables": [
+              {
+                "name": "branches",
+                "description": "Physical store locations. Each branch belongs to a region and has sales staff.",
+                "columns": [
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the branch/store"
+                  },
+                  {
+                    "name": "region_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "regions",
+                      "column": "region_id"
+                    }
+                  },
+                  {
+                    "name": "branch_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Name of the store (e.g., 'Manhattan Flagship')"
+                  },
+                  {
+                    "name": "branch_code",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Short code for the branch"
+                  },
+                  {
+                    "name": "address_line1",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "address_line2",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "city",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "City where the branch is located"
+                  },
+                  {
+                    "name": "state",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "postal_code",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "phone",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "email",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "manager_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "opening_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Date when the store opened"
+                  },
+                  {
+                    "name": "square_footage",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Size of the store in square feet"
+                  },
+                  {
+                    "name": "is_flagship",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Whether this is a flagship store (true/false)"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "categories",
+                "description": "Product categories with hierarchical structure. Categories can have parent categories.",
+                "columns": [
+                  {
+                    "name": "category_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the category"
+                  },
+                  {
+                    "name": "category_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Name of the category (e.g., 'Electronics', 'Clothing')"
+                  },
+                  {
+                    "name": "parent_category_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": true,
+                    "description": "ID of parent category for subcategories",
+                    "references": {
+                      "table": "categories",
+                      "column": "category_id"
+                    }
+                  },
+                  {
+                    "name": "description",
+                    "type": "text",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Description of the category"
+                  },
+                  {
+                    "name": "display_order",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "image_url",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "is_featured",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Whether category is featured on homepage"
+                  },
+                  {
+                    "name": "commission_rate",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Default commission rate for products in this category"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "customers",
+                "description": "Customer information including loyalty program details. Customers can be associated with a home branch.",
+                "columns": [
+                  {
+                    "name": "customer_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the customer"
+                  },
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": true,
+                    "description": "",
+                    "references": {
+                      "table": "branches",
+                      "column": "branch_id"
+                    }
+                  },
+                  {
+                    "name": "first_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Customer's first name"
+                  },
+                  {
+                    "name": "last_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Customer's last name"
+                  },
+                  {
+                    "name": "email",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Customer's email address"
+                  },
+                  {
+                    "name": "phone",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "date_of_birth",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "gender",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "address_line1",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "city",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "state",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "postal_code",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "loyalty_points",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Current loyalty points balance"
+                  },
+                  {
+                    "name": "membership_tier",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Loyalty tier: Bronze, Silver, Gold, or Platinum"
+                  },
+                  {
+                    "name": "total_spent",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Total amount spent by customer across all orders"
+                  },
+                  {
+                    "name": "registration_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Date when customer registered"
+                  },
+                  {
+                    "name": "last_purchase_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Date of most recent purchase"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "employee_sales",
+                "description": "Daily sales performance records for employees. Tracks sales targets and commissions.",
+                "columns": [
+                  {
+                    "name": "sale_record_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the sales record"
+                  },
+                  {
+                    "name": "employee_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "employees",
+                      "column": "employee_id"
+                    }
+                  },
+                  {
+                    "name": "employee_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "employees",
+                      "column": "employee_id"
+                    }
+                  },
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "branches",
+                      "column": "branch_id"
+                    }
+                  },
+                  {
+                    "name": "sale_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Date of the sales record"
+                  },
+                  {
+                    "name": "total_sales",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Total sales amount for the day"
+                  },
+                  {
+                    "name": "total_orders",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Number of orders processed"
+                  },
+                  {
+                    "name": "total_items_sold",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Total number of items sold"
+                  },
+                  {
+                    "name": "commission_earned",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Commission earned for the day"
+                  },
+                  {
+                    "name": "target_amount",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Daily sales target"
+                  },
+                  {
+                    "name": "achievement_percent",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Percentage of target achieved"
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "employees",
+                "description": "Store employees including sales associates and managers. Each employee belongs to a branch.",
+                "columns": [
+                  {
+                    "name": "employee_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the employee"
+                  },
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "branches",
+                      "column": "branch_id"
+                    }
+                  },
+                  {
+                    "name": "first_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Employee's first name"
+                  },
+                  {
+                    "name": "last_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Employee's last name"
+                  },
+                  {
+                    "name": "email",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "phone",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "hire_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Date when employee was hired"
+                  },
+                  {
+                    "name": "job_title",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Job title (e.g., 'Store Manager', 'Sales Associate')"
+                  },
+                  {
+                    "name": "department",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Department (e.g., 'Sales', 'Management')"
+                  },
+                  {
+                    "name": "salary",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Annual salary"
+                  },
+                  {
+                    "name": "commission_rate",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Commission percentage on sales"
+                  },
+                  {
+                    "name": "manager_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": true,
+                    "description": "",
+                    "references": {
+                      "table": "employees",
+                      "column": "employee_id"
+                    }
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "inventory",
+                "description": "Stock levels for products at each branch. Tracks quantity on hand and reserved.",
+                "columns": [
+                  {
+                    "name": "inventory_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for inventory record"
+                  },
+                  {
+                    "name": "product_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "products",
+                      "column": "product_id"
+                    }
+                  },
+                  {
+                    "name": "product_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "products",
+                      "column": "product_id"
+                    }
+                  },
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "branches",
+                      "column": "branch_id"
+                    }
+                  },
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "branches",
+                      "column": "branch_id"
+                    }
+                  },
+                  {
+                    "name": "quantity_on_hand",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Current stock quantity available"
+                  },
+                  {
+                    "name": "quantity_reserved",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Quantity reserved for pending orders"
+                  },
+                  {
+                    "name": "reorder_level",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Minimum quantity before reorder is triggered"
+                  },
+                  {
+                    "name": "reorder_quantity",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Standard quantity to reorder"
+                  },
+                  {
+                    "name": "last_restock_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Date of last inventory restock"
+                  },
+                  {
+                    "name": "last_sold_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "bin_location",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Physical location in warehouse (e.g., 'A1-01')"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "order_items",
+                "description": "Individual line items within an order. Links orders to products with quantity and pricing.",
+                "columns": [
+                  {
+                    "name": "order_item_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the order item"
+                  },
+                  {
+                    "name": "order_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "orders",
+                      "column": "order_id"
+                    }
+                  },
+                  {
+                    "name": "product_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "products",
+                      "column": "product_id"
+                    }
+                  },
+                  {
+                    "name": "quantity",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Number of units ordered"
+                  },
+                  {
+                    "name": "unit_price",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Price per unit at time of order"
+                  },
+                  {
+                    "name": "discount_percent",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Discount percentage applied to this item"
+                  },
+                  {
+                    "name": "line_total",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Total for this line item (quantity * unit_price)"
+                  },
+                  {
+                    "name": "is_gift",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "gift_message",
+                    "type": "text",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "orders",
+                "description": "Customer orders. Each order is placed at a branch and may be handled by an employee.",
+                "columns": [
+                  {
+                    "name": "order_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the order"
+                  },
+                  {
+                    "name": "customer_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "customers",
+                      "column": "customer_id"
+                    }
+                  },
+                  {
+                    "name": "branch_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "branches",
+                      "column": "branch_id"
+                    }
+                  },
+                  {
+                    "name": "employee_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": true,
+                    "description": "",
+                    "references": {
+                      "table": "employees",
+                      "column": "employee_id"
+                    }
+                  },
+                  {
+                    "name": "order_date",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Date and time when order was placed"
+                  },
+                  {
+                    "name": "required_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "shipped_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "order_status",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Current status: Pending, Processing, Shipped, Delivered"
+                  },
+                  {
+                    "name": "payment_method",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "How customer paid: Credit Card, Debit Card, PayPal, UPI"
+                  },
+                  {
+                    "name": "payment_status",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Payment status: Pending, Paid, Refunded"
+                  },
+                  {
+                    "name": "subtotal",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Order subtotal before tax and discounts"
+                  },
+                  {
+                    "name": "tax_amount",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Tax amount charged"
+                  },
+                  {
+                    "name": "discount_amount",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Discount applied to order"
+                  },
+                  {
+                    "name": "shipping_cost",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "total_amount",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Final total amount charged to customer"
+                  },
+                  {
+                    "name": "shipping_address",
+                    "type": "text",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "notes",
+                    "type": "text",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "product_reviews",
+                "description": "Customer reviews and ratings for products.",
+                "columns": [
+                  {
+                    "name": "review_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the review"
+                  },
+                  {
+                    "name": "product_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "products",
+                      "column": "product_id"
+                    }
+                  },
+                  {
+                    "name": "customer_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "customers",
+                      "column": "customer_id"
+                    }
+                  },
+                  {
+                    "name": "rating",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Star rating from 1 to 5"
+                  },
+                  {
+                    "name": "review_title",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Title/headline of the review"
+                  },
+                  {
+                    "name": "review_text",
+                    "type": "text",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Full review content"
+                  },
+                  {
+                    "name": "is_verified_purchase",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Whether reviewer actually purchased the product"
+                  },
+                  {
+                    "name": "helpful_votes",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Number of users who found review helpful"
+                  },
+                  {
+                    "name": "review_date",
+                    "type": "date",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Date when review was submitted"
+                  },
+                  {
+                    "name": "is_approved",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "products",
+                "description": "Products available for sale. Each product belongs to a category and has a supplier.",
+                "columns": [
+                  {
+                    "name": "product_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the product"
+                  },
+                  {
+                    "name": "category_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "categories",
+                      "column": "category_id"
+                    }
+                  },
+                  {
+                    "name": "supplier_id",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": true,
+                    "isNullable": false,
+                    "description": "",
+                    "references": {
+                      "table": "suppliers",
+                      "column": "supplier_id"
+                    }
+                  },
+                  {
+                    "name": "product_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Name of the product"
+                  },
+                  {
+                    "name": "sku",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Stock keeping unit - unique product code"
+                  },
+                  {
+                    "name": "description",
+                    "type": "text",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "unit_price",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Selling price of the product"
+                  },
+                  {
+                    "name": "cost_price",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Cost/wholesale price from supplier"
+                  },
+                  {
+                    "name": "weight_kg",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "dimensions",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "brand",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Brand name of the product"
+                  },
+                  {
+                    "name": "color",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "size",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "is_featured",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Whether product is featured"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "regions",
+                "description": "Geographic regions where the company operates. Contains regional settings like timezone and tax rates.",
+                "columns": [
+                  {
+                    "name": "region_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the region"
+                  },
+                  {
+                    "name": "region_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Full name of the region (e.g., 'North America East')"
+                  },
+                  {
+                    "name": "region_code",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Short code for the region (e.g., 'NAE')"
+                  },
+                  {
+                    "name": "country",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Country where the region is located"
+                  },
+                  {
+                    "name": "timezone",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "currency_code",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "tax_rate",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Tax rate percentage applied to orders in this region"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              },
+              {
+                "name": "suppliers",
+                "description": "Product suppliers/vendors. Supplies products to the company.",
+                "columns": [
+                  {
+                    "name": "supplier_id",
+                    "type": "integer",
+                    "isPrimaryKey": true,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Unique identifier for the supplier"
+                  },
+                  {
+                    "name": "supplier_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Company name of the supplier"
+                  },
+                  {
+                    "name": "contact_name",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "contact_email",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "contact_phone",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "address_line1",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "city",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": ""
+                  },
+                  {
+                    "name": "country",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Country where supplier is based"
+                  },
+                  {
+                    "name": "payment_terms",
+                    "type": "character varying",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Payment terms (e.g., 'Net 30')"
+                  },
+                  {
+                    "name": "lead_time_days",
+                    "type": "integer",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Average days to deliver products"
+                  },
+                  {
+                    "name": "rating",
+                    "type": "numeric",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": true,
+                    "description": "Supplier rating from 0 to 5"
+                  },
+                  {
+                    "name": "is_preferred",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": "Whether this is a preferred supplier"
+                  },
+                  {
+                    "name": "is_active",
+                    "type": "boolean",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "created_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  },
+                  {
+                    "name": "updated_at",
+                    "type": "timestamp without time zone",
+                    "isPrimaryKey": false,
+                    "isForeignKey": false,
+                    "isNullable": false,
+                    "description": ""
+                  }
+                ]
+              }
+            ],
+            "relationships": [
+              {
+                "name": "branches_region_id_fkey",
+                "from": {
+                  "table": "branches",
+                  "column": "region_id"
+                },
+                "to": {
+                  "table": "regions",
+                  "column": "region_id"
+                },
+                "type": "many-to-one",
+                "description": "branches.region_id references regions.region_id"
+              },
+              {
+                "name": "customers_branch_id_fkey",
+                "from": {
+                  "table": "customers",
+                  "column": "branch_id"
+                },
+                "to": {
+                  "table": "branches",
+                  "column": "branch_id"
+                },
+                "type": "many-to-one",
+                "description": "customers.branch_id references branches.branch_id"
+              },
+              {
+                "name": "employees_branch_id_fkey",
+                "from": {
+                  "table": "employees",
+                  "column": "branch_id"
+                },
+                "to": {
+                  "table": "branches",
+                  "column": "branch_id"
+                },
+                "type": "many-to-one",
+                "description": "employees.branch_id references branches.branch_id"
+              },
+              {
+                "name": "employees_manager_id_fkey",
+                "from": {
+                  "table": "employees",
+                  "column": "manager_id"
+                },
+                "to": {
+                  "table": "employees",
+                  "column": "employee_id"
+                },
+                "type": "many-to-one",
+                "description": "employees.manager_id references employees.employee_id"
+              },
+              {
+                "name": "categories_parent_category_id_fkey",
+                "from": {
+                  "table": "categories",
+                  "column": "parent_category_id"
+                },
+                "to": {
+                  "table": "categories",
+                  "column": "category_id"
+                },
+                "type": "many-to-one",
+                "description": "categories.parent_category_id references categories.category_id"
+              },
+              {
+                "name": "products_category_id_fkey",
+                "from": {
+                  "table": "products",
+                  "column": "category_id"
+                },
+                "to": {
+                  "table": "categories",
+                  "column": "category_id"
+                },
+                "type": "many-to-one",
+                "description": "products.category_id references categories.category_id"
+              },
+              {
+                "name": "products_supplier_id_fkey",
+                "from": {
+                  "table": "products",
+                  "column": "supplier_id"
+                },
+                "to": {
+                  "table": "suppliers",
+                  "column": "supplier_id"
+                },
+                "type": "many-to-one",
+                "description": "products.supplier_id references suppliers.supplier_id"
+              },
+              {
+                "name": "product_reviews_product_id_fkey",
+                "from": {
+                  "table": "product_reviews",
+                  "column": "product_id"
+                },
+                "to": {
+                  "table": "products",
+                  "column": "product_id"
+                },
+                "type": "many-to-one",
+                "description": "product_reviews.product_id references products.product_id"
+              },
+              {
+                "name": "product_reviews_customer_id_fkey",
+                "from": {
+                  "table": "product_reviews",
+                  "column": "customer_id"
+                },
+                "to": {
+                  "table": "customers",
+                  "column": "customer_id"
+                },
+                "type": "many-to-one",
+                "description": "product_reviews.customer_id references customers.customer_id"
+              },
+              {
+                "name": "inventory_product_id_fkey",
+                "from": {
+                  "table": "inventory",
+                  "column": "product_id"
+                },
+                "to": {
+                  "table": "products",
+                  "column": "product_id"
+                },
+                "type": "many-to-one",
+                "description": "inventory.product_id references products.product_id"
+              },
+              {
+                "name": "inventory_branch_id_fkey",
+                "from": {
+                  "table": "inventory",
+                  "column": "branch_id"
+                },
+                "to": {
+                  "table": "branches",
+                  "column": "branch_id"
+                },
+                "type": "many-to-one",
+                "description": "inventory.branch_id references branches.branch_id"
+              },
+              {
+                "name": "orders_customer_id_fkey",
+                "from": {
+                  "table": "orders",
+                  "column": "customer_id"
+                },
+                "to": {
+                  "table": "customers",
+                  "column": "customer_id"
+                },
+                "type": "many-to-one",
+                "description": "orders.customer_id references customers.customer_id"
+              },
+              {
+                "name": "orders_branch_id_fkey",
+                "from": {
+                  "table": "orders",
+                  "column": "branch_id"
+                },
+                "to": {
+                  "table": "branches",
+                  "column": "branch_id"
+                },
+                "type": "many-to-one",
+                "description": "orders.branch_id references branches.branch_id"
+              },
+              {
+                "name": "orders_employee_id_fkey",
+                "from": {
+                  "table": "orders",
+                  "column": "employee_id"
+                },
+                "to": {
+                  "table": "employees",
+                  "column": "employee_id"
+                },
+                "type": "many-to-one",
+                "description": "orders.employee_id references employees.employee_id"
+              },
+              {
+                "name": "order_items_order_id_fkey",
+                "from": {
+                  "table": "order_items",
+                  "column": "order_id"
+                },
+                "to": {
+                  "table": "orders",
+                  "column": "order_id"
+                },
+                "type": "many-to-one",
+                "description": "order_items.order_id references orders.order_id"
+              },
+              {
+                "name": "order_items_product_id_fkey",
+                "from": {
+                  "table": "order_items",
+                  "column": "product_id"
+                },
+                "to": {
+                  "table": "products",
+                  "column": "product_id"
+                },
+                "type": "many-to-one",
+                "description": "order_items.product_id references products.product_id"
+              },
+              {
+                "name": "employee_sales_employee_id_fkey",
+                "from": {
+                  "table": "employee_sales",
+                  "column": "employee_id"
+                },
+                "to": {
+                  "table": "employees",
+                  "column": "employee_id"
+                },
+                "type": "many-to-one",
+                "description": "employee_sales.employee_id references employees.employee_id"
+              },
+              {
+                "name": "employee_sales_branch_id_fkey",
+                "from": {
+                  "table": "employee_sales",
+                  "column": "branch_id"
+                },
+                "to": {
+                  "table": "branches",
+                  "column": "branch_id"
+                },
+                "type": "many-to-one",
+                "description": "employee_sales.branch_id references branches.branch_id"
+              }
+            ]
+          },
+          "userTheme": {
+            "primaryColor": "#3B82F6",
+            "secondaryColor": "#10B981",
+            "backgroundColor": "#FFFFFF",
+            "textColor": "#1F2937",
+            "chartColors": [
+              "#3B82F6",
+              "#10B981",
+              "#F59E0B",
+              "#EF4444",
+              "#8B5CF6",
+              "#EC4899"
+            ],
+            "fontFamily": "Inter, system-ui, sans-serif"
+          }
+        },
+        "webhookUrl": "http://localhost:5678/webhook/texttosql",
+        "executionMode": "production"
+      }
+    ]
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "93ba2dc9de740c48f0d31b81d5155fa6d9f9f500747168f013ba61119dd22ab0"
+  }
+}

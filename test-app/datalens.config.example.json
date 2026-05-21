@@ -1,0 +1,36 @@
+{
+  "customerId": "customer_002",
+  
+  "database": {
+    "host": "localhost",
+    "port": 5432,
+    "user": "postgres",
+    "password": "your_password_here",
+    "database": "retail_db"
+  },
+  
+  "n8n": {
+    "textToSqlWebhook": "http://localhost:5678/webhook/texttosql",
+    "vizConfigWebhook": "http://localhost:5678/webhook/your-viz-webhook-id"
+  },
+  
+  "theme": {
+    "primaryColor": "#3B82F6",
+    "secondaryColor": "#10B981",
+    "backgroundColor": "#FFFFFF",
+    "textColor": "#1F2937",
+    "chartColors": ["#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6", "#EC4899"],
+    "fontFamily": "Inter, system-ui, sans-serif"
+  },
+  
+  "tables": [
+    {
+      "name": "regions",
+      "description": "Geographic regions where the company operates.",
+      "columns": [
+        { "name": "region_id", "description": "Unique identifier for the region" },
+        { "name": "region_name", "description": "Full name of the region" }
+      ]
+    }
+  ]
+}

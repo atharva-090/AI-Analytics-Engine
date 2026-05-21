@@ -1,0 +1,1567 @@
+{
+  "customer_id": "customer_001",
+  "database_name": "retail_test",
+  "extracted_at": "2025-12-07T00:24:20.312607",
+  "tables": [
+    {
+      "table_name": "customers",
+      "columns": [
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('customers_customer_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "branch_id",
+          "type": "integer",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "first_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "last_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "email",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 150,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "phone",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "date_of_birth",
+          "type": "date",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "gender",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 10,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "address_line1",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "city",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "state",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "postal_code",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "loyalty_points",
+          "type": "integer",
+          "nullable": false,
+          "default": "0",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "membership_tier",
+          "type": "character varying",
+          "nullable": false,
+          "default": "'Bronze'::character varying",
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "total_spent",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "registration_date",
+          "type": "date",
+          "nullable": false,
+          "default": "CURRENT_DATE",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "last_purchase_date",
+          "type": "date",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "customer_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "branch_id",
+          "target_table": "branches",
+          "target_column": "branch_id",
+          "constraint_name": "customers_branch_id_fkey"
+        }
+      ],
+      "column_count": 20
+    },
+    {
+      "table_name": "orders",
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('orders_order_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "branch_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "employee_id",
+          "type": "integer",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "order_date",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "required_date",
+          "type": "date",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "shipped_date",
+          "type": "date",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "order_status",
+          "type": "character varying",
+          "nullable": false,
+          "default": "'Pending'::character varying",
+          "max_length": 30,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "payment_method",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 50,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "payment_status",
+          "type": "character varying",
+          "nullable": false,
+          "default": "'Pending'::character varying",
+          "max_length": 30,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "subtotal",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "tax_amount",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "discount_amount",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "shipping_cost",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "total_amount",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "shipping_address",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "order_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "customer_id",
+          "target_table": "customers",
+          "target_column": "customer_id",
+          "constraint_name": "orders_customer_id_fkey"
+        },
+        {
+          "source_column": "branch_id",
+          "target_table": "branches",
+          "target_column": "branch_id",
+          "constraint_name": "orders_branch_id_fkey"
+        },
+        {
+          "source_column": "employee_id",
+          "target_table": "employees",
+          "target_column": "employee_id",
+          "constraint_name": "orders_employee_id_fkey"
+        }
+      ],
+      "column_count": 19
+    },
+    {
+      "table_name": "products",
+      "columns": [
+        {
+          "name": "product_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('products_product_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "category_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "supplier_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "product_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "sku",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 50,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "cost_price",
+          "type": "numeric",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "weight_kg",
+          "type": "numeric",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "dimensions",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 50,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "brand",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "color",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 50,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "size",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_featured",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "product_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "category_id",
+          "target_table": "categories",
+          "target_column": "category_id",
+          "constraint_name": "products_category_id_fkey"
+        },
+        {
+          "source_column": "supplier_id",
+          "target_table": "suppliers",
+          "target_column": "supplier_id",
+          "constraint_name": "products_supplier_id_fkey"
+        }
+      ],
+      "column_count": 17
+    },
+    {
+      "table_name": "employees",
+      "columns": [
+        {
+          "name": "employee_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('employees_employee_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "branch_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "first_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "last_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "email",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 150,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "phone",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "hire_date",
+          "type": "date",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "job_title",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "department",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "salary",
+          "type": "numeric",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "commission_rate",
+          "type": "numeric",
+          "nullable": true,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "manager_id",
+          "type": "integer",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "employee_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "branch_id",
+          "target_table": "branches",
+          "target_column": "branch_id",
+          "constraint_name": "employees_branch_id_fkey"
+        },
+        {
+          "source_column": "manager_id",
+          "target_table": "employees",
+          "target_column": "employee_id",
+          "constraint_name": "employees_manager_id_fkey"
+        }
+      ],
+      "column_count": 15
+    },
+    {
+      "table_name": "branches",
+      "columns": [
+        {
+          "name": "branch_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('branches_branch_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "region_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "branch_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 150,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "branch_code",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "address_line1",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "address_line2",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "city",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "state",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "postal_code",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "phone",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "email",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "manager_name",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "opening_date",
+          "type": "date",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "square_footage",
+          "type": "integer",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_flagship",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "branch_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "region_id",
+          "target_table": "regions",
+          "target_column": "region_id",
+          "constraint_name": "branches_region_id_fkey"
+        }
+      ],
+      "column_count": 18
+    },
+    {
+      "table_name": "order_items",
+      "columns": [
+        {
+          "name": "order_item_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('order_items_order_item_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "order_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "product_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false,
+          "default": "1",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "discount_percent",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "line_total",
+          "type": "numeric",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_gift",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "gift_message",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "order_item_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "order_id",
+          "target_table": "orders",
+          "target_column": "order_id",
+          "constraint_name": "order_items_order_id_fkey"
+        },
+        {
+          "source_column": "product_id",
+          "target_table": "products",
+          "target_column": "product_id",
+          "constraint_name": "order_items_product_id_fkey"
+        }
+      ],
+      "column_count": 11
+    },
+    {
+      "table_name": "product_reviews",
+      "columns": [
+        {
+          "name": "review_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('product_reviews_review_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "product_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "customer_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "rating",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "review_title",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "review_text",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_verified_purchase",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "helpful_votes",
+          "type": "integer",
+          "nullable": false,
+          "default": "0",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "review_date",
+          "type": "date",
+          "nullable": false,
+          "default": "CURRENT_DATE",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_approved",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "review_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "product_id",
+          "target_table": "products",
+          "target_column": "product_id",
+          "constraint_name": "product_reviews_product_id_fkey"
+        },
+        {
+          "source_column": "customer_id",
+          "target_table": "customers",
+          "target_column": "customer_id",
+          "constraint_name": "product_reviews_customer_id_fkey"
+        }
+      ],
+      "column_count": 12
+    },
+    {
+      "table_name": "employee_sales",
+      "columns": [
+        {
+          "name": "sale_record_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('employee_sales_sale_record_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "employee_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "branch_id",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "sale_date",
+          "type": "date",
+          "nullable": false,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "total_sales",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "total_orders",
+          "type": "integer",
+          "nullable": false,
+          "default": "0",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "total_items_sold",
+          "type": "integer",
+          "nullable": false,
+          "default": "0",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "commission_earned",
+          "type": "numeric",
+          "nullable": false,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "target_amount",
+          "type": "numeric",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "achievement_percent",
+          "type": "numeric",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "sale_record_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "employee_id",
+          "target_table": "employees",
+          "target_column": "employee_id",
+          "constraint_name": "employee_sales_employee_id_fkey"
+        },
+        {
+          "source_column": "branch_id",
+          "target_table": "branches",
+          "target_column": "branch_id",
+          "constraint_name": "employee_sales_branch_id_fkey"
+        }
+      ],
+      "column_count": 12
+    },
+    {
+      "table_name": "suppliers",
+      "columns": [
+        {
+          "name": "supplier_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('suppliers_supplier_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "supplier_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "contact_name",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "contact_email",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 150,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "contact_phone",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 20,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "address_line1",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 200,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "city",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "country",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "payment_terms",
+          "type": "character varying",
+          "nullable": false,
+          "default": "'Net 30'::character varying",
+          "max_length": 50,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "lead_time_days",
+          "type": "integer",
+          "nullable": false,
+          "default": "7",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "rating",
+          "type": "numeric",
+          "nullable": true,
+          "default": "0.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_preferred",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "supplier_id"
+      ],
+      "foreign_keys": [],
+      "column_count": 15
+    },
+    {
+      "table_name": "categories",
+      "columns": [
+        {
+          "name": "category_id",
+          "type": "integer",
+          "nullable": false,
+          "default": "nextval('categories_category_id_seq'::regclass)",
+          "is_primary_key": true,
+          "is_foreign_key": false
+        },
+        {
+          "name": "category_name",
+          "type": "character varying",
+          "nullable": false,
+          "default": null,
+          "max_length": 100,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "parent_category_id",
+          "type": "integer",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": true
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "display_order",
+          "type": "integer",
+          "nullable": false,
+          "default": "0",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "image_url",
+          "type": "character varying",
+          "nullable": true,
+          "default": null,
+          "max_length": 500,
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_featured",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "commission_rate",
+          "type": "numeric",
+          "nullable": false,
+          "default": "5.00",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp without time zone",
+          "nullable": false,
+          "default": "CURRENT_TIMESTAMP",
+          "is_primary_key": false,
+          "is_foreign_key": false
+        }
+      ],
+      "primary_keys": [
+        "category_id"
+      ],
+      "foreign_keys": [
+        {
+          "source_column": "parent_category_id",
+          "target_table": "categories",
+          "target_column": "category_id",
+          "constraint_name": "categories_parent_category_id_fkey"
+        }
+      ],
+      "column_count": 11
+    }
+  ],
+  "relationships": [
+    {
+      "from_table": "customers",
+      "from_column": "branch_id",
+      "to_table": "branches",
+      "to_column": "branch_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "orders",
+      "from_column": "customer_id",
+      "to_table": "customers",
+      "to_column": "customer_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "orders",
+      "from_column": "branch_id",
+      "to_table": "branches",
+      "to_column": "branch_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "orders",
+      "from_column": "employee_id",
+      "to_table": "employees",
+      "to_column": "employee_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "products",
+      "from_column": "category_id",
+      "to_table": "categories",
+      "to_column": "category_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "products",
+      "from_column": "supplier_id",
+      "to_table": "suppliers",
+      "to_column": "supplier_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "employees",
+      "from_column": "branch_id",
+      "to_table": "branches",
+      "to_column": "branch_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "employees",
+      "from_column": "manager_id",
+      "to_table": "employees",
+      "to_column": "employee_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "order_items",
+      "from_column": "order_id",
+      "to_table": "orders",
+      "to_column": "order_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "order_items",
+      "from_column": "product_id",
+      "to_table": "products",
+      "to_column": "product_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "product_reviews",
+      "from_column": "product_id",
+      "to_table": "products",
+      "to_column": "product_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "product_reviews",
+      "from_column": "customer_id",
+      "to_table": "customers",
+      "to_column": "customer_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "employee_sales",
+      "from_column": "employee_id",
+      "to_table": "employees",
+      "to_column": "employee_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "employee_sales",
+      "from_column": "branch_id",
+      "to_table": "branches",
+      "to_column": "branch_id",
+      "relationship_type": "many-to-one"
+    },
+    {
+      "from_table": "categories",
+      "from_column": "parent_category_id",
+      "to_table": "categories",
+      "to_column": "category_id",
+      "relationship_type": "many-to-one"
+    }
+  ],
+  "table_count": 10,
+  "relationship_count": 15
+}

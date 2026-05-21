@@ -1,0 +1,44 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "description": "User accounts and profile information",
+      "columns": [
+        {
+          "name": "id",
+          "description": "Unique user identifier"
+        },
+        {
+          "name": "email",
+          "description": "User email address"
+        },
+        {
+          "name": "created_at",
+          "description": "Account creation timestamp"
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "description": "Customer orders and transactions",
+      "columns": [
+        {
+          "name": "id",
+          "description": "Unique order identifier"
+        },
+        {
+          "name": "user_id",
+          "description": "Reference to the user who placed the order"
+        },
+        {
+          "name": "total_amount",
+          "description": "Total order value in cents"
+        },
+        {
+          "name": "status",
+          "description": "Order status (pending, completed, cancelled)"
+        }
+      ]
+    }
+  ]
+}

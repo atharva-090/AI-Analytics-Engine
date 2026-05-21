@@ -1,0 +1,484 @@
+{
+  "name": "DataLens - Question Generation Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "datalens-onboard",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-schema",
+      "name": "Webhook - Receive Schema",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "datalens-onboard"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/store-schema",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "http-store-schema",
+      "name": "Store Schema in DB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prepare tables for question generation loop\nconst schema = $('Webhook - Receive Schema').first().json;\nconst tables = schema.tables || [];\n\n// Create items for each table\nconst tableItems = tables.map((table, index) => ({\n  json: {\n    customer_id: schema.customer_id,\n    table_index: index,\n    total_tables: tables.length,\n    table: table\n  }\n}));\n\nreturn tableItems;"
+      },
+      "id": "code-split-tables",
+      "name": "Split Tables for Loop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-tables",
+      "name": "Loop Over Tables",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prepare prompt for table question generation\nconst item = $input.first().json;\nconst table = item.table;\n\n// Format table schema for prompt\nconst columnsStr = table.columns.map(c => {\n  let colDef = `  - ${c.name} (${c.type})`;\n  if (c.is_primary_key) colDef += ' [PRIMARY KEY]';\n  if (c.is_foreign_key) colDef += ' [FOREIGN KEY]';\n  if (!c.nullable) colDef += ' [NOT NULL]';\n  return colDef;\n}).join('\\n');\n\nconst fkStr = table.foreign_keys?.length > 0 \n  ? '\\nForeign Keys:\\n' + table.foreign_keys.map(fk => \n      `  - ${fk.source_column} → ${fk.target_table}.${fk.target_column}`\n    ).join('\\n')\n  : '';\n\nconst tableSchema = `Table: ${table.table_name}\\nColumns:\\n${columnsStr}${fkStr}`;\n\nreturn [{\n  json: {\n    customer_id: item.customer_id,\n    table_name: table.table_name,\n    table_schema: tableSchema,\n    table_index: item.table_index,\n    total_tables: item.total_tables\n  }\n}];"
+      },
+      "id": "code-prepare-table-prompt",
+      "name": "Prepare Table Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 3000,
+          "responseFormat": "json_object"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an expert data analyst generating a question library for a natural language to SQL system.\n\nGenerate exactly 5 high-quality questions that a business user would commonly ask about this table. For each question:\n1. Write a clear, natural question\n2. Write 3 alternative phrasings (variations)\n3. Write the exact PostgreSQL query\n4. Identify any parameters that could be dynamic\n\nRules:\n- Questions should cover different query patterns: COUNT, SUM, AVG, GROUP BY, ORDER BY, filtering\n- Use proper PostgreSQL syntax (DATE_TRUNC, INTERVAL, COALESCE, etc.)\n- Always use table aliases (e.g., customers AS c)\n- Include LIMIT 100 for safety\n- For date columns, include time-based questions\n- For numeric columns, include aggregations\n- For status/category columns, include distribution questions\n\nReturn ONLY valid JSON with this structure:\n{\n  \"questions\": [\n    {\n      \"canonical_question\": \"...\",\n      \"variations\": [\"...\", \"...\", \"...\"],\n      \"sql\": \"SELECT ...\",\n      \"parameters\": [{\"name\": \"N\", \"type\": \"integer\", \"default\": 10, \"extract_pattern\": \"...\"}],\n      \"query_type\": \"count|aggregation|top_n|distribution|time_series\",\n      \"tables_used\": [\"table_name\"]\n    }\n  ]\n}"
+            },
+            {
+              "role": "user",
+              "content": "={{ 'Generate 5 questions for this table:\\n\\n' + $json.table_schema }}"
+            }
+          ]
+        }
+      },
+      "id": "ai-generate-table-questions",
+      "name": "AI - Generate Table Questions",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [1340, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Parse AI response and prepare for storage\nconst aiResponse = $input.first().json;\nconst prepData = $('Prepare Table Prompt').first().json;\n\nlet questions = [];\ntry {\n  // Handle both direct response and message.content format\n  let content = aiResponse;\n  if (aiResponse.message?.content) {\n    content = JSON.parse(aiResponse.message.content);\n  } else if (typeof aiResponse === 'string') {\n    content = JSON.parse(aiResponse);\n  }\n  \n  questions = content.questions || [];\n  \n  // Ensure tables_used is set\n  questions = questions.map(q => ({\n    ...q,\n    tables_used: q.tables_used || [prepData.table_name]\n  }));\n  \n} catch (e) {\n  console.log('Failed to parse AI response:', e.message);\n  questions = [];\n}\n\nreturn [{\n  json: {\n    customer_id: prepData.customer_id,\n    table_name: prepData.table_name,\n    questions: questions,\n    question_count: questions.length,\n    table_index: prepData.table_index,\n    total_tables: prepData.total_tables\n  }\n}];"
+      },
+      "id": "code-parse-questions",
+      "name": "Parse Generated Questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/store-questions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $json.customer_id, questions: $json.questions }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "http-store-questions",
+      "name": "Store Questions in DB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Check if loop should continue\nconst item = $input.first().json;\nconst parseData = $('Parse Generated Questions').first().json;\n\nreturn [{\n  json: {\n    ...item,\n    stored_count: item.stored_count || 0 + (parseData.question_count || 0),\n    tables_processed: (parseData.table_index || 0) + 1,\n    total_tables: parseData.total_tables\n  }\n}];"
+      },
+      "id": "code-loop-status",
+      "name": "Update Loop Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Generate relationship questions\nconst schema = $('Webhook - Receive Schema').first().json;\nconst relationships = schema.relationships || [];\n\nif (relationships.length === 0) {\n  return [{ json: { skip: true, reason: 'No relationships found' } }];\n}\n\n// Create items for each relationship\nconst relItems = relationships.map((rel, index) => {\n  // Find the full table schemas\n  const fromTable = schema.tables.find(t => t.table_name === rel.from_table);\n  const toTable = schema.tables.find(t => t.table_name === rel.to_table);\n  \n  return {\n    json: {\n      customer_id: schema.customer_id,\n      relationship: rel,\n      from_table: fromTable,\n      to_table: toTable,\n      rel_index: index,\n      total_relationships: relationships.length\n    }\n  };\n});\n\nreturn relItems;"
+      },
+      "id": "code-split-relationships",
+      "name": "Split Relationships for Loop",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2220, 500]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "loop-relationships",
+      "name": "Loop Over Relationships",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2440, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "skip-check",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-has-relationships",
+      "name": "Has Relationships?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2660, 500]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prepare prompt for relationship question generation\nconst item = $input.first().json;\nconst rel = item.relationship;\nconst fromTable = item.from_table;\nconst toTable = item.to_table;\n\n// Format schemas\nconst formatTable = (t) => {\n  if (!t) return 'Table not found';\n  const cols = t.columns.map(c => `  - ${c.name} (${c.type})`).join('\\n');\n  return `Table: ${t.table_name}\\nColumns:\\n${cols}`;\n};\n\nconst prompt = `Relationship: ${rel.from_table}.${rel.from_column} → ${rel.to_table}.${rel.to_column}\n\n${formatTable(fromTable)}\n\n${formatTable(toTable)}`;\n\nreturn [{\n  json: {\n    customer_id: item.customer_id,\n    relationship_prompt: prompt,\n    tables_used: [rel.from_table, rel.to_table],\n    rel_index: item.rel_index,\n    total_relationships: item.total_relationships\n  }\n}];"
+      },
+      "id": "code-prepare-rel-prompt",
+      "name": "Prepare Relationship Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2880, 400]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list"
+        },
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 3000,
+          "responseFormat": "json_object"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are an expert data analyst generating JOIN-based questions for a natural language to SQL system.\n\nGenerate exactly 5 high-quality questions that require JOINing these two tables. These should be questions a business user would naturally ask that span both tables.\n\nRules:\n- Always use explicit JOIN syntax (INNER JOIN, LEFT JOIN)\n- Use table aliases consistently\n- Questions should leverage data from BOTH tables\n- Include aggregations that group by one table's column while summing another's\n- Include LIMIT 100 for safety\n- Use proper PostgreSQL syntax\n\nReturn ONLY valid JSON with this structure:\n{\n  \"questions\": [\n    {\n      \"canonical_question\": \"...\",\n      \"variations\": [\"...\", \"...\", \"...\"],\n      \"sql\": \"SELECT ... JOIN ...\",\n      \"parameters\": [],\n      \"query_type\": \"join_aggregation|join_filter|join_ranking\",\n      \"tables_used\": [\"table1\", \"table2\"]\n    }\n  ]\n}"
+            },
+            {
+              "role": "user",
+              "content": "={{ 'Generate 5 JOIN questions for this relationship:\\n\\n' + $json.relationship_prompt }}"
+            }
+          ]
+        }
+      },
+      "id": "ai-generate-rel-questions",
+      "name": "AI - Generate Relationship Questions",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [3100, 400],
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Parse relationship questions\nconst aiResponse = $input.first().json;\nconst prepData = $('Prepare Relationship Prompt').first().json;\n\nlet questions = [];\ntry {\n  let content = aiResponse;\n  if (aiResponse.message?.content) {\n    content = JSON.parse(aiResponse.message.content);\n  } else if (typeof aiResponse === 'string') {\n    content = JSON.parse(aiResponse);\n  }\n  \n  questions = content.questions || [];\n  questions = questions.map(q => ({\n    ...q,\n    tables_used: q.tables_used || prepData.tables_used\n  }));\n  \n} catch (e) {\n  console.log('Failed to parse:', e.message);\n}\n\nreturn [{\n  json: {\n    customer_id: prepData.customer_id,\n    questions: questions,\n    question_count: questions.length\n  }\n}];"
+      },
+      "id": "code-parse-rel-questions",
+      "name": "Parse Relationship Questions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3320, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/store-questions",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $json.customer_id, questions: $json.questions }) }}",
+        "options": {}
+      },
+      "id": "http-store-rel-questions",
+      "name": "Store Relationship Questions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3540, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, message: 'Question generation complete', customer_id: $('Webhook - Receive Schema').first().json.customer_id }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond-success",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [3760, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Receive Schema": {
+      "main": [
+        [
+          {
+            "node": "Store Schema in DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Schema in DB": {
+      "main": [
+        [
+          {
+            "node": "Split Tables for Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Tables for Loop": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Tables": {
+      "main": [
+        [
+          {
+            "node": "Prepare Table Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Split Relationships for Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Table Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI - Generate Table Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI - Generate Table Questions": {
+      "main": [
+        [
+          {
+            "node": "Parse Generated Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Generated Questions": {
+      "main": [
+        [
+          {
+            "node": "Store Questions in DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Questions in DB": {
+      "main": [
+        [
+          {
+            "node": "Update Loop Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Loop Status": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Relationships for Loop": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Relationships",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Relationships": {
+      "main": [
+        [
+          {
+            "node": "Has Relationships?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Relationships?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Relationship Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Relationship Prompt": {
+      "main": [
+        [
+          {
+            "node": "AI - Generate Relationship Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI - Generate Relationship Questions": {
+      "main": [
+        [
+          {
+            "node": "Parse Relationship Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Relationship Questions": {
+      "main": [
+        [
+          {
+            "node": "Store Relationship Questions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Relationship Questions": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Relationships",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

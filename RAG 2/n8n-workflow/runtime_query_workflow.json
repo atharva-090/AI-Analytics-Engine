@@ -1,0 +1,354 @@
+{
+  "name": "DataLens - Runtime Query Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "datalens-query",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-entry",
+      "name": "Webhook - User Query",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "datalens-runtime-query"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/match-query",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $json.customer_id, query: $json.query, top_k: 10 }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "http-match-query",
+      "name": "Match Query (Vector Search)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cache-hit",
+              "leftValue": "={{ $json.match_found }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-cache-hit",
+      "name": "Cache Hit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Cache HIT - Return the matched SQL directly\nconst input = $input.first().json;\n\nreturn [{\n  json: {\n    success: true,\n    cache_hit: true,\n    match_type: input.match_type,\n    similarity: input.results[0]?.similarity || 0,\n    matched_question: input.results[0]?.canonical_question || '',\n    sql: input.final_sql,\n    tables_used: input.results[0]?.tables_used || [],\n    extracted_params: input.extracted_params,\n    timing_ms: input.timing_ms,\n    \n    // For logging\n    matched_question_id: input.results[0]?.id,\n    match_score: input.results[0]?.similarity\n  }\n}];"
+      },
+      "id": "code-cache-hit",
+      "name": "Format Cache Hit Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 200]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Cache MISS - Need to generate SQL via Groq/LLM\nconst input = $input.first().json;\nconst originalQuery = $('Webhook - User Query').first().json.query;\nconst customerId = $('Webhook - User Query').first().json.customer_id;\n\n// Get partial matches for context (if any)\nconst partialMatches = input.results\n  .filter(r => r.similarity >= 0.6)\n  .slice(0, 3)\n  .map(r => ({\n    question: r.canonical_question,\n    sql: r.sql_template,\n    similarity: r.similarity\n  }));\n\nreturn [{\n  json: {\n    customer_id: customerId,\n    original_query: originalQuery,\n    partial_matches: partialMatches,\n    timing_so_far_ms: input.timing_ms\n  }\n}];"
+      },
+      "id": "code-prepare-fallback",
+      "name": "Prepare Fallback Generation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/retrieve_tables",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ question: $json.original_query, expand_with_graph: true }) }}",
+        "options": {
+          "timeout": 3000
+        }
+      },
+      "id": "http-rag-tables",
+      "name": "RAG - Get Relevant Tables",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1120, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/get-mini-schema",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $('Prepare Fallback Generation').first().json.customer_id, tables: $json.tables }) }}",
+        "options": {
+          "timeout": 2000
+        }
+      },
+      "id": "http-get-schema",
+      "name": "Get Mini Schema",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1340, 400]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Prepare prompt for Groq SQL generation\nconst fallbackData = $('Prepare Fallback Generation').first().json;\nconst schemaData = $input.first().json;\n\nconst systemPrompt = `You are an expert PostgreSQL query generator. Generate ONLY the SQL query, nothing else.\n\nRules:\n1. Use proper PostgreSQL syntax (DATE_TRUNC, INTERVAL, COALESCE)\n2. Always use table aliases (e.g., orders AS o)\n3. Include LIMIT 100 for safety\n4. Only SELECT statements allowed\n5. Use explicit JOINs when needed\n\nDatabase Schema:\n${schemaData.schema || 'No schema available'}`;\n\nconst userPrompt = `Generate a PostgreSQL query for: \"${fallbackData.original_query}\"\n\n${fallbackData.partial_matches?.length > 0 ? \n  'Similar queries for reference:\\n' + fallbackData.partial_matches.map(m => `- ${m.question}: ${m.sql}`).join('\\n') \n  : ''}`;\n\nreturn [{\n  json: {\n    system_prompt: systemPrompt,\n    user_prompt: userPrompt,\n    original_query: fallbackData.original_query,\n    customer_id: fallbackData.customer_id,\n    tables_used: schemaData.tables || [],\n    timing_so_far_ms: fallbackData.timing_so_far_ms\n  }\n}];"
+      },
+      "id": "code-prepare-groq",
+      "name": "Prepare Groq Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'llama-3.1-70b-versatile', messages: [{ role: 'system', content: $json.system_prompt }, { role: 'user', content: $json.user_prompt }], max_tokens: 500, temperature: 0 }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "http-groq",
+      "name": "Groq - Generate SQL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1780, 400],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_GROQ_CREDENTIAL_ID",
+          "name": "Groq API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Parse Groq response and format cache miss result\nconst groqResponse = $input.first().json;\nconst prepData = $('Prepare Groq Prompt').first().json;\n\nlet sql = '';\ntry {\n  sql = groqResponse.choices[0].message.content.trim();\n  // Clean up SQL if wrapped in markdown\n  if (sql.startsWith('```')) {\n    sql = sql.replace(/```sql?\\n?/gi, '').replace(/```/g, '').trim();\n  }\n} catch (e) {\n  sql = 'ERROR: Failed to parse SQL from response';\n}\n\nreturn [{\n  json: {\n    success: true,\n    cache_hit: false,\n    match_type: 'generated',\n    similarity: 0,\n    matched_question: null,\n    sql: sql,\n    tables_used: prepData.tables_used,\n    extracted_params: {},\n    timing_ms: prepData.timing_so_far_ms + 500, // Approximate\n    \n    // For logging\n    matched_question_id: null,\n    match_score: 0,\n    original_query: prepData.original_query,\n    customer_id: prepData.customer_id\n  }\n}];"
+      },
+      "id": "code-format-generated",
+      "name": "Format Generated Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 400]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Merge both paths and prepare final response\nconst result = $input.first().json;\n\nreturn [{\n  json: {\n    stepStatus: 1,\n    success: result.success,\n    cache_hit: result.cache_hit,\n    match_type: result.match_type,\n    queries: [{\n      questionIndex: 0,\n      question: result.matched_question || result.original_query,\n      sql: result.sql,\n      tables_used: result.tables_used\n    }],\n    metadata: {\n      similarity: result.similarity,\n      timing_ms: result.timing_ms,\n      extracted_params: result.extracted_params\n    }\n  }\n}];"
+      },
+      "id": "code-merge-response",
+      "name": "Merge & Format Final Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2220, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        }
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8001/log-query",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_id: $('Webhook - User Query').first().json.customer_id, user_query: $('Webhook - User Query').first().json.query, matched_question_id: $json.queries[0]?.matched_question_id || null, match_score: $json.metadata?.similarity || 0, was_cache_hit: $json.cache_hit, generated_sql: $json.queries[0]?.sql, total_time_ms: $json.metadata?.timing_ms || 0 }) }}",
+        "options": {}
+      },
+      "id": "http-log-query",
+      "name": "Log Query (Async)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2440, 480]
+    }
+  ],
+  "connections": {
+    "Webhook - User Query": {
+      "main": [
+        [
+          {
+            "node": "Match Query (Vector Search)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Query (Vector Search)": {
+      "main": [
+        [
+          {
+            "node": "Cache Hit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cache Hit?": {
+      "main": [
+        [
+          {
+            "node": "Format Cache Hit Response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Fallback Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Cache Hit Response": {
+      "main": [
+        [
+          {
+            "node": "Merge & Format Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Fallback Generation": {
+      "main": [
+        [
+          {
+            "node": "RAG - Get Relevant Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RAG - Get Relevant Tables": {
+      "main": [
+        [
+          {
+            "node": "Get Mini Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Mini Schema": {
+      "main": [
+        [
+          {
+            "node": "Prepare Groq Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Groq Prompt": {
+      "main": [
+        [
+          {
+            "node": "Groq - Generate SQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq - Generate SQL": {
+      "main": [
+        [
+          {
+            "node": "Format Generated Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Generated Response": {
+      "main": [
+        [
+          {
+            "node": "Merge & Format Final Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge & Format Final Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Query (Async)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

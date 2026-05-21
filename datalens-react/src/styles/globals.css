@@ -1,0 +1,250 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+    --primary: 240 5.9% 10%;
+    --primary-foreground: 0 0% 98%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 240 5.9% 10%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 240 10% 3.9%;
+    --foreground: 0 0% 98%;
+    --card: 240 10% 3.9%;
+    --card-foreground: 0 0% 98%;
+    --popover: 240 10% 3.9%;
+    --popover-foreground: 0 0% 98%;
+    --primary: 0 0% 98%;
+    --primary-foreground: 240 5.9% 10%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 240 4.9% 83.9%;
+  }
+}
+
+/* ============================================
+   THEME: BLUE (Default)
+   ============================================ */
+:root,
+[data-theme='blue'] {
+  --chart-1: 221.2 83.2% 53.3%;
+  --chart-2: 212 95% 68%;
+  --chart-3: 216 92% 60%;
+  --chart-4: 210 98% 78%;
+  --chart-5: 212 97% 87%;
+}
+
+.dark[data-theme='blue'],
+[data-theme='blue'] .dark {
+  --chart-1: 221.2 83.2% 53.3%;
+  --chart-2: 217.2 91.2% 59.8%;
+  --chart-3: 212.2 100% 46.8%;
+  --chart-4: 213.1 93.9% 67.8%;
+  --chart-5: 210 100% 80%;
+}
+
+/* ============================================
+   THEME: GREEN
+   ============================================ */
+[data-theme='green'] {
+  --chart-1: 142.1 76.2% 36.3%;
+  --chart-2: 142.1 70.6% 45.3%;
+  --chart-3: 142.4 69.6% 58%;
+  --chart-4: 141.9 69.2% 72%;
+  --chart-5: 140.8 74.4% 84%;
+}
+
+.dark[data-theme='green'],
+[data-theme='green'] .dark {
+  --chart-1: 142.1 70.6% 45.3%;
+  --chart-2: 142.1 76.2% 36.3%;
+  --chart-3: 141.7 76.6% 73.1%;
+  --chart-4: 141.9 69.2% 58%;
+  --chart-5: 140.8 74.4% 80%;
+}
+
+/* ============================================
+   THEME: ORANGE
+   ============================================ */
+[data-theme='orange'] {
+  --chart-1: 24.6 95% 53.1%;
+  --chart-2: 20.5 90.2% 48.2%;
+  --chart-3: 27.9 98.3% 54.1%;
+  --chart-4: 31 97.3% 72%;
+  --chart-5: 34.3 100% 85%;
+}
+
+.dark[data-theme='orange'],
+[data-theme='orange'] .dark {
+  --chart-1: 20.5 90.2% 48.2%;
+  --chart-2: 24.6 95% 53.1%;
+  --chart-3: 27.9 98.3% 64.1%;
+  --chart-4: 31 97.3% 72%;
+  --chart-5: 34.3 100% 80%;
+}
+
+/* ============================================
+   THEME: RED
+   ============================================ */
+[data-theme='red'] {
+  --chart-1: 0 84.2% 60.2%;
+  --chart-2: 0 72.2% 50.6%;
+  --chart-3: 0 90% 70%;
+  --chart-4: 0 93.5% 81.8%;
+  --chart-5: 0 100% 90%;
+}
+
+.dark[data-theme='red'],
+[data-theme='red'] .dark {
+  --chart-1: 0 72.2% 50.6%;
+  --chart-2: 0 84.2% 60.2%;
+  --chart-3: 0 90% 65%;
+  --chart-4: 0 93.5% 75%;
+  --chart-5: 0 100% 85%;
+}
+
+/* ============================================
+   THEME: ROSE
+   ============================================ */
+[data-theme='rose'] {
+  --chart-1: 346.8 77.2% 49.8%;
+  --chart-2: 345.3 82.7% 40.8%;
+  --chart-3: 347.3 87.2% 65%;
+  --chart-4: 348.7 90% 76%;
+  --chart-5: 349.7 89.2% 87%;
+}
+
+.dark[data-theme='rose'],
+[data-theme='rose'] .dark {
+  --chart-1: 345.3 82.7% 40.8%;
+  --chart-2: 346.8 77.2% 49.8%;
+  --chart-3: 347.3 87.2% 60%;
+  --chart-4: 348.7 90% 70%;
+  --chart-5: 349.7 89.2% 82%;
+}
+
+/* ============================================
+   THEME: VIOLET
+   ============================================ */
+[data-theme='violet'] {
+  --chart-1: 262.1 83.3% 57.8%;
+  --chart-2: 263.4 70% 50.4%;
+  --chart-3: 261.2 88% 68%;
+  --chart-4: 260.7 90% 78%;
+  --chart-5: 260 96.3% 88%;
+}
+
+.dark[data-theme='violet'],
+[data-theme='violet'] .dark {
+  --chart-1: 263.4 70% 50.4%;
+  --chart-2: 262.1 83.3% 57.8%;
+  --chart-3: 261.2 88% 65%;
+  --chart-4: 260.7 90% 75%;
+  --chart-5: 260 96.3% 85%;
+}
+
+/* ============================================
+   THEME: YELLOW
+   ============================================ */
+[data-theme='yellow'] {
+  --chart-1: 47.9 95.8% 53.1%;
+  --chart-2: 45.4 93.4% 47.5%;
+  --chart-3: 50.4 97.8% 63.5%;
+  --chart-4: 52.8 98.3% 76.9%;
+  --chart-5: 54.9 96.7% 88%;
+}
+
+.dark[data-theme='yellow'],
+[data-theme='yellow'] .dark {
+  --chart-1: 45.4 93.4% 47.5%;
+  --chart-2: 47.9 95.8% 53.1%;
+  --chart-3: 50.4 97.8% 60%;
+  --chart-4: 52.8 98.3% 70%;
+  --chart-5: 54.9 96.7% 82%;
+}
+
+/* ============================================
+   BASE STYLES
+   ============================================ */
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+  }
+}
+
+/* Chart container styles */
+.chart-container {
+  width: 100%;
+  height: 100%;
+}
+
+/* Card styles */
+.datalens-card {
+  border-radius: var(--radius);
+  border: 1px solid hsl(var(--border));
+  background-color: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
+}
+
+.datalens-card-header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1.5rem;
+}
+
+.datalens-card-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+
+.datalens-card-description {
+  font-size: 0.875rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.datalens-card-content {
+  padding: 1.5rem;
+  padding-top: 0;
+}
+
+.datalens-card-footer {
+  display: flex;
+  align-items: center;
+  padding: 1.5rem;
+  padding-top: 0;
+}
